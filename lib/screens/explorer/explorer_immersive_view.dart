@@ -102,11 +102,11 @@ class _ExplorerImmersiveViewState extends State<ExplorerImmersiveView>
 
   // ── Item helpers ───────────────────────────────────────────────────────────
 
-  String _imageSeed(int i) {
+  String _imageUrl(int i) {
     final item = widget.items[i];
-    if (item is StateModel) return 'state_immersive_${item.id}';
-    if (item is MarketModel) return 'market_immersive_${item.id}';
-    return 'geo_slide_$i';
+    if (item is StateModel) return item.bannerImageUrl ?? '';
+    if (item is MarketModel) return item.bannerImageUrl ?? '';
+    return '';
   }
 
   String _title(int i) {
@@ -441,17 +441,19 @@ class _ExplorerImmersiveViewState extends State<ExplorerImmersiveView>
       fit: StackFit.expand,
       children: [
         // Full-bleed background
-        CachedNetworkImage(
-          imageUrl: 'https://picsum.photos/seed/${_imageSeed(i)}/900/1600',
-          fit: BoxFit.cover,
-          placeholder: (_, __) => Shimmer.fromColors(
-            baseColor: const Color(0xFF1C1800),
-            highlightColor: const Color(0xFF2E2800),
-            child: Container(color: Colors.white),
-          ),
-          errorWidget: (_, __, ___) =>
-              Container(decoration: const BoxDecoration(gradient: MyTheme.heroGradient)),
-        ),
+        _imageUrl(i).isNotEmpty
+          ? CachedNetworkImage(
+              imageUrl: _imageUrl(i),
+              fit: BoxFit.cover,
+              placeholder: (_, __) => Shimmer.fromColors(
+                baseColor: const Color(0xFF1C1800),
+                highlightColor: const Color(0xFF2E2800),
+                child: Container(color: Colors.white),
+              ),
+              errorWidget: (_, __, ___) =>
+                  Container(decoration: const BoxDecoration(gradient: MyTheme.heroGradient)),
+            )
+          : Container(decoration: const BoxDecoration(gradient: MyTheme.heroGradient)),
 
         // African silhouette decoration
         Positioned.fill(

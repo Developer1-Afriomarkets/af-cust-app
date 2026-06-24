@@ -346,25 +346,25 @@ class _ExplorerOverviewState extends State<ExplorerOverview> {
     final expandedHeight = size.height * 0.46;
 
     // ── Contextual copy ──────────────────────────────────────────────────────
-    String heroTitle, heroMeta, heroSeed, peekTitle, peekSeed;
+    String heroTitle, heroMeta, heroBannerUrl, peekTitle, peekImageUrl;
     if (widget.explorerContext.isAtMarketLevel) {
       heroTitle = widget.explorerContext.selectedMarket!.marketName;
       heroMeta  = "Market Hub  ·  ${widget.explorerContext.selectedState?.stateName ?? 'Nigeria'}  ·  Open";
-      heroSeed  = "market_${widget.explorerContext.selectedMarket!.id}";
+      heroBannerUrl = widget.explorerContext.selectedMarket!.bannerImageUrl ?? "";
       peekTitle = "${widget.explorerContext.selectedState?.stateName ?? 'Featured'} Hub";
-      peekSeed  = "peek_market_${widget.explorerContext.selectedMarket!.id}";
+      peekImageUrl = widget.explorerContext.selectedState?.bannerImageUrl ?? "";
     } else if (widget.explorerContext.isAtStateLevel) {
       heroTitle = "${widget.explorerContext.selectedState!.stateName} Markets";
       heroMeta  = "State Hub  ·  Nigeria  ·  Live";
-      heroSeed  = "state_${widget.explorerContext.selectedState!.id}";
+      heroBannerUrl = widget.explorerContext.selectedState!.bannerImageUrl ?? "";
       peekTitle = "Top Stores";
-      peekSeed  = "peek_state_${widget.explorerContext.selectedState!.id}";
+      peekImageUrl = "";
     } else {
       heroTitle = "Aba Trade Complex";
       heroMeta  = "Flagship Market  ·  Abia  ·  Featured";
-      heroSeed  = "african_market_featured";
+      heroBannerUrl = "";
       peekTitle = "Alaba Int'l";
-      peekSeed  = "peek_alaba_intl";
+      peekImageUrl = "";
     }
 
     return SliverAppBar(
@@ -382,9 +382,9 @@ class _ExplorerOverviewState extends State<ExplorerOverview> {
           isDark: isDark,
           heroTitle: heroTitle,
           heroMeta: heroMeta,
-          heroSeed: heroSeed,
+          heroBannerUrl: heroBannerUrl,
           peekTitle: peekTitle,
-          peekSeed: peekSeed,
+          peekImageUrl: peekImageUrl,
         ),
       ),
     );
@@ -394,20 +394,22 @@ class _ExplorerOverviewState extends State<ExplorerOverview> {
     required bool isDark,
     required String heroTitle,
     required String heroMeta,
-    required String heroSeed,
+    required String heroBannerUrl,
     required String peekTitle,
-    required String peekSeed,
+    required String peekImageUrl,
   }) {
     return Stack(
       fit: StackFit.expand,
       children: [
         // 1 ── Full-bleed background image
-        CachedNetworkImage(
-          imageUrl: "https://picsum.photos/seed/$heroSeed/900/500",
-          fit: BoxFit.cover,
-          placeholder: (_, __) => Container(decoration: const BoxDecoration(gradient: MyTheme.heroGradient)),
-          errorWidget: (_, __, ___) => Container(decoration: const BoxDecoration(gradient: MyTheme.heroGradient)),
-        ),
+        heroBannerUrl.isNotEmpty
+          ? CachedNetworkImage(
+              imageUrl: heroBannerUrl,
+              fit: BoxFit.cover,
+              placeholder: (_, __) => Container(decoration: const BoxDecoration(gradient: MyTheme.heroGradient)),
+              errorWidget: (_, __, ___) => Container(decoration: const BoxDecoration(gradient: MyTheme.heroGradient)),
+            )
+          : Container(decoration: const BoxDecoration(gradient: MyTheme.heroGradient)),
 
         // 2 ── Decorative African silhouette
         Positioned.fill(
@@ -499,12 +501,12 @@ class _ExplorerOverviewState extends State<ExplorerOverview> {
                     child: _buildHeroInfoCard(
                       title: heroTitle,
                       meta: heroMeta,
-                      seed: heroSeed,
+                      imageUrl: heroBannerUrl,
                     ),
                   ),
                   const SizedBox(width: 10),
                   // Peek card — right edge hint of next item
-                  _buildHeroPeekCard(title: peekTitle, seed: peekSeed),
+                  _buildHeroPeekCard(title: peekTitle, imageUrl: peekImageUrl),
                 ],
               ),
             ),
@@ -555,7 +557,7 @@ class _ExplorerOverviewState extends State<ExplorerOverview> {
   }
 
   /// Semi-transparent charcoal info card (lower-left of hero).
-  Widget _buildHeroInfoCard({required String title, required String meta, required String seed}) {
+  Widget _buildHeroInfoCard({required String title, required String meta, required String imageUrl}) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
@@ -568,20 +570,13 @@ class _ExplorerOverviewState extends State<ExplorerOverview> {
           // Portrait thumbnail
           ClipRRect(
             borderRadius: BorderRadius.circular(8),
-            child: CachedNetworkImage(
-              imageUrl: "https://picsum.photos/seed/${seed}_thumb/80/100",
-              width: 44,
-              height: 60,
-              fit: BoxFit.cover,
-              placeholder: (_, __) => Container(width: 44, height: 60, color: MyTheme.golden.withOpacity(0.25)),
-              errorWidget: (_, __, ___) => Container(
-                width: 44, height: 60,
-                decoration: BoxDecoration(
-                  color: MyTheme.accent_color.withOpacity(0.4),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: const Icon(Icons.storefront_rounded, color: Colors.white54, size: 20),
+            child: Container(
+              width: 44, height: 60,
+              decoration: BoxDecoration(
+                color: MyTheme.accent_color.withOpacity(0.4),
+                borderRadius: BorderRadius.circular(8),
               ),
+              child: const Icon(Icons.storefront_rounded, color: Colors.white54, size: 20),
             ),
           ),
           const SizedBox(width: 10),
@@ -640,7 +635,7 @@ class _ExplorerOverviewState extends State<ExplorerOverview> {
   }
 
   /// Peek card — partial right-edge card hinting horizontal scrollability.
-  Widget _buildHeroPeekCard({required String title, required String seed}) {
+  Widget _buildHeroPeekCard({required String title, required String imageUrl}) {
     return ClipRRect(
       borderRadius: BorderRadius.circular(12),
       child: SizedBox(
@@ -649,15 +644,20 @@ class _ExplorerOverviewState extends State<ExplorerOverview> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            CachedNetworkImage(
-              imageUrl: "https://picsum.photos/seed/$seed/180/160",
-              fit: BoxFit.cover,
-              placeholder: (_, __) => Container(color: MyTheme.accent_color.withOpacity(0.35)),
-              errorWidget: (_, __, ___) => Container(
-                color: MyTheme.accent_brown,
-                child: const Icon(Icons.photo_rounded, color: Colors.white24, size: 24),
-              ),
-            ),
+            imageUrl.isNotEmpty
+              ? CachedNetworkImage(
+                  imageUrl: imageUrl,
+                  fit: BoxFit.cover,
+                  placeholder: (_, __) => Container(color: MyTheme.accent_color.withOpacity(0.35)),
+                  errorWidget: (_, __, ___) => Container(
+                    color: MyTheme.accent_brown,
+                    child: const Icon(Icons.photo_rounded, color: Colors.white24, size: 24),
+                  ),
+                )
+              : Container(
+                  color: MyTheme.accent_brown,
+                  child: const Icon(Icons.photo_rounded, color: Colors.white24, size: 24),
+                ),
             // Scrim
             Container(
               decoration: const BoxDecoration(
@@ -702,16 +702,16 @@ class _ExplorerOverviewState extends State<ExplorerOverview> {
     final List<Map<String, String>> chips = _categoryList.isNotEmpty
         ? _categoryList.take(7).map<Map<String, String>>((c) => {
               'label': (c.name ?? 'Category') as String,
-              'seed': 'cat_${c.id ?? c.name}',
+              'banner': c.banner ?? '',
             }).toList()
         : [
-            {'label': 'Electronics', 'seed': 'electronics_mkt'},
-            {'label': 'Fashion',     'seed': 'fashion_mkt'},
-            {'label': 'Food & Drink','seed': 'food_mkt'},
-            {'label': 'Crafts',      'seed': 'crafts_mkt'},
-            {'label': 'Textiles',    'seed': 'textiles_mkt'},
-            {'label': 'Art',         'seed': 'art_mkt'},
-            {'label': 'Agro',        'seed': 'agro_mkt'},
+            {'label': 'Electronics', 'banner': ''},
+            {'label': 'Fashion',     'banner': ''},
+            {'label': 'Food & Drink','banner': ''},
+            {'label': 'Crafts',      'banner': ''},
+            {'label': 'Textiles',    'banner': ''},
+            {'label': 'Art',         'banner': ''},
+            {'label': 'Agro',        'banner': ''},
           ];
 
     return SizedBox(
@@ -732,15 +732,20 @@ class _ExplorerOverviewState extends State<ExplorerOverview> {
                 fit: StackFit.expand,
                 children: [
                   // Background image
-                  CachedNetworkImage(
-                    imageUrl: "https://picsum.photos/seed/${chip['seed']}/224/144",
-                    fit: BoxFit.cover,
-                    placeholder: (_, __) => Container(color: MyTheme.border(context)),
-                    errorWidget: (_, __, ___) => Container(
-                      color: MyTheme.surface(context),
-                      child: Icon(Icons.category_rounded, color: MyTheme.secondaryText(context), size: 22),
-                    ),
-                  ),
+                  chip['banner'] != null && chip['banner']!.isNotEmpty
+                    ? CachedNetworkImage(
+                        imageUrl: chip['banner']!,
+                        fit: BoxFit.cover,
+                        placeholder: (_, __) => Container(color: MyTheme.border(context)),
+                        errorWidget: (_, __, ___) => Container(
+                          color: MyTheme.surface(context),
+                          child: Icon(Icons.category_rounded, color: MyTheme.secondaryText(context), size: 22),
+                        ),
+                      )
+                    : Container(
+                        color: MyTheme.surface(context),
+                        child: Icon(Icons.category_rounded, color: MyTheme.secondaryText(context), size: 22),
+                      ),
                   // Dark tint
                   Container(
                     decoration: BoxDecoration(
@@ -787,22 +792,22 @@ class _ExplorerOverviewState extends State<ExplorerOverview> {
 
     String title = "Discover Africa";
     String subtitle = "Explore vibrant markets, unique cultures, and untold economic stories.";
-    String? backgroundId;
+    String? bannerUrl;
     
     if (widget.explorerContext.isAtStoreLevel) {
        title = "Shop at ${widget.explorerContext.selectedStore!.name}";
        subtitle = "Your direct connection to localized artisan crafts.";
-       backgroundId = "store_${widget.explorerContext.selectedStore!.id}";
+       // Store models don't have bannerImageUrl in this context yet, fallback to a global if needed
     } else if (widget.explorerContext.isAtMarketLevel) {
        title = "Welcome to ${widget.explorerContext.selectedMarket!.marketName}";
        subtitle = "A bustling hub for trade, culture, and community growth.";
-       backgroundId = "market_${widget.explorerContext.selectedMarket!.id}";
+       bannerUrl = widget.explorerContext.selectedMarket!.bannerImageUrl;
     } else if (widget.explorerContext.isAtStateLevel) {
        title = "Explore ${widget.explorerContext.selectedState!.stateName}";
        subtitle = widget.explorerContext.selectedState!.funFact != null && widget.explorerContext.selectedState!.funFact!.isNotEmpty 
            ? widget.explorerContext.selectedState!.funFact! 
            : "Your gateway to local experiences and massive economic opportunities.";
-       backgroundId = "state_${widget.explorerContext.selectedState!.id}";
+       bannerUrl = widget.explorerContext.selectedState!.bannerImageUrl;
     }
 
     return Container(
@@ -824,9 +829,9 @@ class _ExplorerOverviewState extends State<ExplorerOverview> {
           children: [
             // Background Image/Gradient
             Positioned.fill(
-              child: backgroundId != null 
+              child: bannerUrl != null && bannerUrl.isNotEmpty
                 ? CachedNetworkImage(
-                    imageUrl: "https://picsum.photos/seed/$backgroundId/800/400",
+                    imageUrl: bannerUrl,
                     fit: BoxFit.cover,
                     placeholder: (context, url) => Container(color: accentColor),
                   )
