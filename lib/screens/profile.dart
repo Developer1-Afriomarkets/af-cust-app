@@ -11,6 +11,11 @@ import 'package:afriomarkets_cust_app/screens/club_point.dart';
 import 'package:afriomarkets_cust_app/screens/refund_request.dart';
 import 'package:afriomarkets_cust_app/screens/region_picker.dart';
 import 'package:afriomarkets_cust_app/repositories/profile_repository.dart';
+import 'package:afriomarkets_cust_app/screens/wishlist.dart';
+import 'package:afriomarkets_cust_app/screens/messenger_list.dart';
+import 'package:afriomarkets_cust_app/screens/change_language.dart';
+import 'package:afriomarkets_cust_app/screens/login.dart';
+import 'package:afriomarkets_cust_app/helpers/auth_helper.dart';
 
 import 'package:afriomarkets_cust_app/addon_config.dart';
 import 'package:afriomarkets_cust_app/l10n/app_localizations.dart';
@@ -133,13 +138,71 @@ class _ProfileState extends State<Profile> {
 
   buildBody(context) {
     if (is_logged_in.$ == false) {
-      return Container(
-          height: 100,
-          child: Center(
-              child: Text(
-            AppLocalizations.of(context)!.profile_screen_please_log_in,
-            style: TextStyle(color: MyTheme.secondaryText(context)),
-          )));
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 32.0),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Container(
+                height: 80,
+                width: 80,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: MyTheme.surface(context).withOpacity(0.08),
+                  border: Border.all(color: MyTheme.golden.withOpacity(0.4), width: 1.5),
+                ),
+                child: Icon(Icons.person_outline_rounded, color: MyTheme.golden, size: 40),
+              ),
+              const SizedBox(height: 24),
+              Text(
+                "Access Your Account",
+                style: TextStyle(
+                  color: MyTheme.primaryText(context),
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                AppLocalizations.of(context)!.profile_screen_please_log_in,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: MyTheme.secondaryText(context), fontSize: 13, height: 1.4),
+              ),
+              const SizedBox(height: 32),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: TextButton(
+                  style: TextButton.styleFrom(
+                    backgroundColor: MyTheme.primary(context),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: Text(
+                    "LOG IN / REGISTER",
+                    style: TextStyle(
+                      color: MyTheme.isDark(context) ? const Color(0xFF1A1400) : Colors.white,
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                  onPressed: () {
+                    Navigator.of(context, rootNavigator: true).push(
+                      MaterialPageRoute(builder: (context) => Login()),
+                    ).then((value) {
+                      setState(() {});
+                    });
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
     } else {
       return RefreshIndicator(
         color: MyTheme.primary(context),
@@ -251,6 +314,64 @@ class _ProfileState extends State<Profile> {
                           subtitle: "Manage your returns",
                         ),
                       ],
+                      const SizedBox(height: 12),
+                      // ─── Change Language ───
+                      _buildProfileCard(
+                        context,
+                        onTap: () {
+                          Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(builder: (context) {
+                            return ChangeLanguage();
+                          }));
+                        },
+                        icon: Icons.language,
+                        iconBgColor: const Color(0xFF1E88E5),
+                        title: AppLocalizations.of(context)!.main_drawer_change_language,
+                        subtitle: "Change app language",
+                      ),
+                      const SizedBox(height: 12),
+                      // ─── Wishlist ───
+                      _buildProfileCard(
+                        context,
+                        onTap: () {
+                          Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(builder: (context) {
+                            return Wishlist();
+                          }));
+                        },
+                        icon: Icons.favorite_rounded,
+                        iconBgColor: Colors.pink,
+                        title: AppLocalizations.of(context)!.main_drawer_my_wishlist,
+                        subtitle: "View your saved items",
+                      ),
+                      const SizedBox(height: 12),
+                      // ─── Messages ───
+                      _buildProfileCard(
+                        context,
+                        onTap: () {
+                          Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(builder: (context) {
+                            return MessengerList();
+                          }));
+                        },
+                        icon: Icons.chat_rounded,
+                        iconBgColor: Colors.purple,
+                        title: AppLocalizations.of(context)!.main_drawer_messages,
+                        subtitle: "View your chats and messages",
+                      ),
+                      const SizedBox(height: 12),
+                      // ─── Logout ───
+                      _buildProfileCard(
+                        context,
+                        onTap: () async {
+                          AuthHelper().clearUserData();
+                          Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
+                            MaterialPageRoute(builder: (context) => Login()),
+                            (route) => false,
+                          );
+                        },
+                        icon: Icons.logout_rounded,
+                        iconBgColor: Colors.redAccent,
+                        title: AppLocalizations.of(context)!.main_drawer_logout,
+                        subtitle: "Sign out of your account",
+                      ),
                     ],
                   ),
                 ),
@@ -740,33 +861,14 @@ class _ProfileState extends State<Profile> {
         ),
       ),
       centerTitle: true,
-      leading: GestureDetector(
-        child: widget.show_back_button
-            ? Builder(
-                builder: (context) => IconButton(
-                  icon: const Icon(Icons.arrow_back_ios_new, size: 20, color: Colors.white),
-                  onPressed: () => Navigator.of(context).pop(),
-                ),
-              )
-            : Builder(
-                builder: (context) => GestureDetector(
-                  onTap: () {
-                    AnimatedSidebarScaffold.of(context)?.toggleMenu();
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                        vertical: 18.0, horizontal: 0.0),
-                    child: Center(
-                      child: Image.asset(
-                        'assets/hamburger.png',
-                        height: 16,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                ),
+      leading: widget.show_back_button
+          ? Builder(
+              builder: (context) => IconButton(
+                icon: const Icon(Icons.arrow_back_ios_new, size: 20, color: Colors.white),
+                onPressed: () => Navigator.of(context).pop(),
               ),
-      ),
+            )
+          : null,
       title: Text(
         AppLocalizations.of(context)!.profile_screen_account,
         style: const TextStyle(fontSize: 16, color: Colors.white, fontWeight: FontWeight.w700),

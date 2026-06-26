@@ -1,3 +1,4 @@
+import 'package:afriomarkets_cust_app/screens/login.dart';
 import 'package:afriomarkets_cust_app/screens/medusa_checkout.dart';
 import 'package:flutter/material.dart';
 import 'package:afriomarkets_cust_app/my_theme.dart';
@@ -191,10 +192,66 @@ class _CartState extends State<Cart> {
     if (is_logged_in.$ == false) {
       return Center(
         child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Text(
-            AppLocalizations.of(context)!.cart_screen_please_log_in,
-            style: TextStyle(color: MyTheme.secondaryText(context)),
+          padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 48.0),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Container(
+                height: 80,
+                width: 80,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: MyTheme.surface(context).withOpacity(0.08),
+                  border: Border.all(color: MyTheme.golden.withOpacity(0.4), width: 1.5),
+                ),
+                child: Icon(Icons.shopping_cart_outlined, color: MyTheme.golden, size: 40),
+              ),
+              const SizedBox(height: 24),
+              Text(
+                "Access Your Cart",
+                style: TextStyle(
+                  color: MyTheme.primaryText(context),
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                AppLocalizations.of(context)!.cart_screen_please_log_in,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: MyTheme.secondaryText(context), fontSize: 13, height: 1.4),
+              ),
+              const SizedBox(height: 32),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: TextButton(
+                  style: TextButton.styleFrom(
+                    backgroundColor: MyTheme.primary(context),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: Text(
+                    "LOG IN / REGISTER",
+                    style: TextStyle(
+                      color: MyTheme.isDark(context) ? const Color(0xFF1A1400) : Colors.white,
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                  onPressed: () {
+                    Navigator.of(context, rootNavigator: true).push(
+                      MaterialPageRoute(builder: (context) => Login()),
+                    ).then((value) {
+                      fetchData();
+                    });
+                  },
+                ),
+              ),
+            ],
           ),
         ),
       );
@@ -432,15 +489,7 @@ class _CartState extends State<Cart> {
       ),
       elevation: 0,
       centerTitle: true,
-      leading: GestureDetector(
-        onTap: () {
-          AnimatedSidebarScaffold.of(context)?.toggleMenu();
-        },
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Image.asset('assets/hamburger.png', height: 16, color: Colors.white),
-        ),
-      ),
+      leading: null,
       title: Text(
         AppLocalizations.of(context)!.cart_screen_shopping_cart,
         style: const TextStyle(fontSize: 16, color: Colors.white, fontWeight: FontWeight.w700),

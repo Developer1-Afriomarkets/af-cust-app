@@ -375,7 +375,10 @@ class _ExplorerMainState extends State<ExplorerMain> {
           onImmersiveRequested: _launchImmersiveView,
         );
       case 1:
-        return ExplorerBrowse(explorerContext: _currentContext);
+        return ExplorerBrowse(
+          explorerContext: _currentContext,
+          onContextChanged: _onContextChanged,
+        );
       case 2:
       default:
         return ExplorerDiscover(

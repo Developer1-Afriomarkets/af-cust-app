@@ -14,8 +14,9 @@ import 'package:afriomarkets_cust_app/data_model/brand_response.dart';
 
 class ExplorerBrowse extends StatefulWidget {
   final ExplorerContext explorerContext;
+  final ValueChanged<ExplorerContext>? onContextChanged;
 
-  const ExplorerBrowse({Key? key, required this.explorerContext}) : super(key: key);
+  const ExplorerBrowse({Key? key, required this.explorerContext, this.onContextChanged}) : super(key: key);
 
   @override
   _ExplorerBrowseState createState() => _ExplorerBrowseState();
@@ -326,7 +327,15 @@ class _ExplorerBrowseState extends State<ExplorerBrowse> {
             mainAxisSpacing: 16,
           ),
           itemCount: snapshot.data!.length,
-          itemBuilder: (context, index) => StateSquareCard(stateModel: snapshot.data![index]),
+          itemBuilder: (context, index) {
+            final stateModel = snapshot.data![index];
+            return StateSquareCard(
+              stateModel: stateModel,
+              onTap: () {
+                widget.onContextChanged?.call(widget.explorerContext.withState(stateModel));
+              },
+            );
+          },
         );
       },
     );
@@ -355,7 +364,15 @@ class _ExplorerBrowseState extends State<ExplorerBrowse> {
             mainAxisSpacing: 16,
           ),
           itemCount: snapshot.data!.length,
-          itemBuilder: (context, index) => MarketSquareCard(market: snapshot.data![index]),
+          itemBuilder: (context, index) {
+            final market = snapshot.data![index];
+            return MarketSquareCard(
+              market: market,
+              onTap: () {
+                widget.onContextChanged?.call(widget.explorerContext.withMarket(market));
+              },
+            );
+          },
         );
       },
     );

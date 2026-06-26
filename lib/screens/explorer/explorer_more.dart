@@ -5,6 +5,7 @@ import 'package:afriomarkets_cust_app/repositories/culture_repository.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:afriomarkets_cust_app/screens/explorer/story_viewer.dart';
 import 'package:shimmer/shimmer.dart';
+import 'package:afriomarkets_cust_app/repositories/explorer_repository.dart';
 
 class ExplorerDiscover extends StatefulWidget {
   final ExplorerContext explorerContext;
@@ -19,6 +20,39 @@ class ExplorerDiscover extends StatefulWidget {
 class _ExplorerDiscoverState extends State<ExplorerDiscover> {
   final CultureRepository _repo = CultureRepository();
   int _currentVerticalPage = 0;
+  List<String> _marketIdsInState = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadMarkets();
+  }
+
+  @override
+  void didUpdateWidget(ExplorerDiscover oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.explorerContext.selectedState != oldWidget.explorerContext.selectedState) {
+      _loadMarkets();
+    }
+  }
+
+  Future<void> _loadMarkets() async {
+    final state = widget.explorerContext.selectedState;
+    if (state != null) {
+      final markets = await ExplorerRepository().getMarketsByState(state.id);
+      if (mounted) {
+        setState(() {
+          _marketIdsInState = markets.map((m) => m.id).toList();
+        });
+      }
+    } else {
+      if (mounted) {
+        setState(() {
+          _marketIdsInState = [];
+        });
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -97,9 +131,26 @@ class _ExplorerDiscoverState extends State<ExplorerDiscover> {
           if (!snapshot.hasData || snapshot.data!.isEmpty) return const SizedBox.shrink();
 
           final all = snapshot.data!;
+          final state = widget.explorerContext.selectedState;
+          final market = widget.explorerContext.selectedMarket;
+
           final regionRows = all.where((s) => s.contextLevel == 'region').toList();
-          final stateRows  = all.where((s) => s.contextLevel == 'state').toList();
-          final marketRows = all.where((s) => s.contextLevel == 'market').toList();
+          
+          final List<SpotlightModel> stateRows;
+          if (state != null) {
+            stateRows = all.where((s) => s.contextLevel == 'state' && s.contextId == state.id).toList();
+          } else {
+            stateRows = all.where((s) => s.contextLevel == 'state').toList();
+          }
+
+          final List<SpotlightModel> marketRows;
+          if (market != null) {
+            marketRows = all.where((s) => s.contextLevel == 'market' && s.contextId == market.id).toList();
+          } else if (state != null) {
+            marketRows = all.where((s) => s.contextLevel == 'market' && _marketIdsInState.contains(s.contextId)).toList();
+          } else {
+            marketRows = all.where((s) => s.contextLevel == 'market').toList();
+          }
 
           final rows = [regionRows, stateRows, marketRows];
           final rowLabels = ["Region Wide", "By State", "By Market"];
@@ -433,44 +484,47 @@ class _ExplorerDiscoverState extends State<ExplorerDiscover> {
             itemCount: snapshot.data!.length,
             itemBuilder: (context, i) {
               final a = snapshot.data![i];
-              return Container(
-                decoration: BoxDecoration(
-                  color: MyTheme.surface(context),
-                  borderRadius: BorderRadius.circular(18),
-                  boxShadow: [BoxShadow(color: MyTheme.isDark(context) ? Colors.black26 : Colors.black.withOpacity(0.06), blurRadius: 12, offset: const Offset(0, 5))],
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(18),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(flex: 3, child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          CachedNetworkImage(imageUrl: a.imageUrl, fit: BoxFit.cover,
-                            placeholder: (_, __) => Container(color: MyTheme.shimmer_base)),
-                          // Subtle bottom gradient bleed into card
-                          Positioned(bottom: 0, left: 0, right: 0, height: 40,
-                            child: Container(decoration: BoxDecoration(
-                              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
-                                colors: [Colors.transparent, MyTheme.surface(context)])))),
-                        ],
-                      )),
-                      Expanded(flex: 2, child: Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.center,
+              return GestureDetector(
+                onTap: () => _showArtisanDetails(a),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: MyTheme.surface(context),
+                    borderRadius: BorderRadius.circular(18),
+                    boxShadow: [BoxShadow(color: MyTheme.isDark(context) ? Colors.black26 : Colors.black.withOpacity(0.06), blurRadius: 12, offset: const Offset(0, 5))],
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(18),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(flex: 3, child: Stack(
+                          fit: StackFit.expand,
                           children: [
-                            Text(a.name, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: MyTheme.primaryText(context)), maxLines: 1, overflow: TextOverflow.ellipsis),
-                            const SizedBox(height: 2),
-                            Text("${a.craft} · ${a.location}", style: TextStyle(color: MyTheme.primary(context), fontSize: 9, fontWeight: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis),
-                            const SizedBox(height: 5),
-                            Text(a.bio, style: TextStyle(color: MyTheme.secondaryText(context), fontSize: 10, height: 1.35), maxLines: 2, overflow: TextOverflow.ellipsis),
+                            CachedNetworkImage(imageUrl: a.imageUrl, fit: BoxFit.cover,
+                              placeholder: (_, __) => Container(color: MyTheme.shimmer_base)),
+                            // Subtle bottom gradient bleed into card
+                            Positioned(bottom: 0, left: 0, right: 0, height: 40,
+                              child: Container(decoration: BoxDecoration(
+                                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
+                                  colors: [Colors.transparent, MyTheme.surface(context)])))),
                           ],
-                        ),
-                      )),
-                    ],
+                        )),
+                        Expanded(flex: 2, child: Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(a.name, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: MyTheme.primaryText(context)), maxLines: 1, overflow: TextOverflow.ellipsis),
+                              const SizedBox(height: 2),
+                              Text("${a.craft} · ${a.location}", style: TextStyle(color: MyTheme.primary(context), fontSize: 9, fontWeight: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis),
+                              const SizedBox(height: 5),
+                              Text(a.bio, style: TextStyle(color: MyTheme.secondaryText(context), fontSize: 10, height: 1.35), maxLines: 2, overflow: TextOverflow.ellipsis),
+                            ],
+                          ),
+                        )),
+                      ],
+                    ),
                   ),
                 ),
               );
@@ -499,6 +553,144 @@ class _ExplorerDiscoverState extends State<ExplorerDiscover> {
         scrollDirection: Axis.horizontal,
         itemCount: 4,
         itemBuilder: (_, __) => Padding(padding: const EdgeInsets.only(right: 14), child: _shimmerBox(200, width: 130)),
+      ),
+    );
+  }
+
+  void _showArtisanDetails(ArtisanModel artisan) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => Container(
+        decoration: BoxDecoration(
+          color: MyTheme.surface(context),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: MyTheme.border(context),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 20),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: CachedNetworkImage(
+                    imageUrl: artisan.imageUrl,
+                    width: 90,
+                    height: 90,
+                    fit: BoxFit.cover,
+                    placeholder: (_, __) => Container(color: MyTheme.shimmer_base),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        artisan.name,
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          color: MyTheme.primaryText(context),
+                          letterSpacing: -0.5,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: MyTheme.golden.withOpacity(0.12),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: MyTheme.golden.withOpacity(0.3)),
+                        ),
+                        child: Text(
+                          artisan.craft,
+                          style: TextStyle(
+                            color: MyTheme.golden,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Icon(Icons.location_on_rounded, size: 12, color: MyTheme.secondaryText(context)),
+                          const SizedBox(width: 4),
+                          Text(
+                            artisan.location,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: MyTheme.secondaryText(context),
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
+            Text(
+              "BIOGRAPHY",
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.bold,
+                color: MyTheme.secondaryText(context).withOpacity(0.6),
+                letterSpacing: 1.5,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Container(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(context).size.height * 0.35,
+              ),
+              child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
+                child: Text(
+                  artisan.bio,
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: MyTheme.primaryText(context),
+                    height: 1.5,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 24),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(context),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: MyTheme.accent_color,
+                minimumSize: const Size(double.infinity, 50),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              child: const Text(
+                "Close",
+                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+        ),
       ),
     );
   }

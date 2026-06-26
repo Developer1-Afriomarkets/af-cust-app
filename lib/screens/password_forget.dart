@@ -6,6 +6,7 @@ import 'package:afriomarkets_cust_app/custom/intl_phone_input.dart';
 import 'package:intl_phone_number_input/intl_phone_number_input.dart';
 import 'package:afriomarkets_cust_app/addon_config.dart';
 import 'package:afriomarkets_cust_app/screens/password_otp.dart';
+import 'package:afriomarkets_cust_app/screens/login.dart';
 import 'package:afriomarkets_cust_app/custom/toast_component.dart';
 
 import 'package:afriomarkets_cust_app/repositories/auth_repository.dart';
@@ -85,6 +86,17 @@ class _PasswordForgetState extends State<PasswordForget> {
       textDirection: app_language_rtl.$ ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
         backgroundColor: Colors.transparent,
+        extendBodyBehindAppBar: true,
+        appBar: Navigator.of(context).canPop()
+            ? AppBar(
+                backgroundColor: Colors.transparent,
+                elevation: 0,
+                leading: IconButton(
+                  icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 20),
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              )
+            : null,
         body: MyTheme.brandBackground(
           context: context,
           child: Stack(
@@ -295,6 +307,30 @@ class _PasswordForgetState extends State<PasswordForget> {
                                 onPressed: () {
                                   onPressSendCode();
                                 },
+                              ),
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.only(top: 20.0),
+                            child: Center(
+                              child: GestureDetector(
+                                onTap: () {
+                                  if (Navigator.of(context).canPop()) {
+                                    Navigator.of(context).pop();
+                                  } else {
+                                    Navigator.of(context, rootNavigator: true).pushReplacement(
+                                      MaterialPageRoute(builder: (context) => Login()),
+                                    );
+                                  }
+                                },
+                                child: Text(
+                                  "Back to Login",
+                                  style: TextStyle(
+                                      color: MyTheme.primary(context),
+                                      fontWeight: FontWeight.w600,
+                                      fontStyle: FontStyle.italic,
+                                      decoration: TextDecoration.underline),
+                                ),
                               ),
                             ),
                           ),

@@ -45,74 +45,15 @@ class _AnimatedSidebarScaffoldState extends State<AnimatedSidebarScaffold>
   }
 
   void toggleMenu() {
-    if (_isMenuOpen) {
-      _animationController.reverse();
-    } else {
-      _animationController.forward();
-    }
-    setState(() {
-      _isMenuOpen = !_isMenuOpen;
-    });
+    // Sidebar disabled - no-op
   }
 
   void closeMenu() {
-    if (_isMenuOpen) {
-      _animationController.reverse();
-      setState(() {
-        _isMenuOpen = false;
-      });
-    }
+    // Sidebar disabled - no-op
   }
 
   @override
   Widget build(BuildContext context) {
-    final screenWidth = MediaQuery.of(context).size.width;
-
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            colors: [
-              Color(0xFF161000), // Earth black
-              Color(0xFF2A3D0F), // Muted forest green
-            ],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-        ),
-        child: Stack(
-          children: [
-            // Background Sidebar Menu
-          const MainDrawer(),
-
-          // Foreground Animated Content
-          AnimatedBuilder(
-            animation: _animationController,
-            builder: (context, child) {
-              return Transform(
-                alignment: Alignment.centerLeft,
-                transform: Matrix4.identity()
-                  ..translate(_slideAnimation.value * screenWidth)
-                  ..scale(_scaleAnimation.value),
-                child: ClipRRect(
-                  borderRadius:
-                      BorderRadius.circular(_isMenuOpen ? 24.0 : 0.0),
-                  child: GestureDetector(
-                    onTap: _isMenuOpen ? toggleMenu : null,
-                    behavior: HitTestBehavior.opaque,
-                    child: IgnorePointer(
-                      ignoring: _isMenuOpen,
-                      child: widget.child,
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
-        ],
-      ),
-    ),
-  );
-}
+    return widget.child;
+  }
 }

@@ -132,8 +132,8 @@ class _MainState extends State<Main> {
                   icon: Image.asset('assets/square_logo.png'),
                   tooltip: 'Action',
                   onPressed: () {
-                    Navigator.push(context, MaterialPageRoute(builder: (context) {
-                      return ExplorerMain();
+                    Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(builder: (context) {
+                      return const ExplorerMain();
                     }));
                   },
                 ),

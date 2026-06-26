@@ -97,9 +97,10 @@ class _LoginState extends State<Login> {
 
       if (!mounted) return;
       ToastComponent.showDialog('Welcome back!', context);
-      Navigator.of(context, rootNavigator: true).push( MaterialPageRoute(builder: (context) {
-        return Main();
-      }));
+      Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (context) => Main()),
+        (route) => false,
+      );
     }
   }
 
@@ -127,9 +128,10 @@ class _LoginState extends State<Login> {
     } else {
       ToastComponent.showDialog(loginResponse.message!, context);
       AuthHelper().setUserData(loginResponse);
-      Navigator.of(context, rootNavigator: true).push( MaterialPageRoute(builder: (context) {
-        return Main();
-      }));
+      Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (context) => Main()),
+        (route) => false,
+      );
     }
     */
     ToastComponent.showDialog(
@@ -165,9 +167,10 @@ class _LoginState extends State<Login> {
         } else {
           ToastComponent.showDialog(loginResponse.message!, context);
           AuthHelper().setUserData(loginResponse);
-          Navigator.of(context, rootNavigator: true).push( MaterialPageRoute(builder: (context) {
-            return Main();
-          }));
+          Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
+            MaterialPageRoute(builder: (context) => Main()),
+            (route) => false,
+          );
         }
 
         //-----------------------------------
@@ -183,6 +186,17 @@ class _LoginState extends State<Login> {
       textDirection: app_language_rtl.$ ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
         backgroundColor: Colors.transparent,
+        extendBodyBehindAppBar: true,
+        appBar: Navigator.of(context).canPop()
+            ? AppBar(
+                backgroundColor: Colors.transparent,
+                elevation: 0,
+                leading: IconButton(
+                  icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 20),
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              )
+            : null,
         body: MyTheme.brandBackground(
           context: context,
           child: Stack(

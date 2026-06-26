@@ -94,37 +94,17 @@ class _CategoryListState extends State<CategoryList> {
         ),
       ),
       toolbarHeight: 90,
-      leading: Padding(
-        padding: const EdgeInsets.only(top: 8.0),
-        child: widget.is_base_category
-            ? GestureDetector(
-                onTap: () {
-                  AnimatedSidebarScaffold.of(context)?.toggleMenu();
-                },
-                child: Builder(
-                  builder: (context) => Padding(
-                    padding: const EdgeInsets.symmetric(
-                        vertical: 18.0, horizontal: 0.0),
-                    child: IconButton(
-                      icon: Image.asset(
-                        'assets/hamburger.png',
-                        height: 16,
-                        color: Colors.white,
-                      ),
-                      onPressed: () {
-                        AnimatedSidebarScaffold.of(context)?.toggleMenu();
-                      },
-                    ),
-                  ),
-                ),
-              )
-            : Builder(
+      leading: widget.is_base_category
+          ? null
+          : Padding(
+              padding: const EdgeInsets.only(top: 8.0),
+              child: Builder(
                 builder: (context) => IconButton(
                   icon: const Icon(Icons.arrow_back_ios_new, size: 20, color: Colors.white),
                   onPressed: () => Navigator.of(context).pop(),
                 ),
               ),
-      ),
+            ),
       title: Padding(
         padding: const EdgeInsets.only(top: 12.0),
         child: GestureDetector(

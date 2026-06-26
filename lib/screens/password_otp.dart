@@ -6,6 +6,7 @@ import 'package:afriomarkets_cust_app/custom/toast_component.dart';
 
 import 'package:afriomarkets_cust_app/repositories/auth_repository.dart';
 import 'package:afriomarkets_cust_app/screens/login.dart';
+import 'package:afriomarkets_cust_app/screens/password_forget.dart';
 import 'package:afriomarkets_cust_app/helpers/shared_value_helper.dart';
 import 'package:afriomarkets_cust_app/l10n/app_localizations.dart';
 
@@ -84,9 +85,10 @@ class _PasswordOtpState extends State<PasswordOtp> {
     } else {
       ToastComponent.showDialog(passwordConfirmResponse.message ?? "", context);
 
-      Navigator.of(context, rootNavigator: true).push( MaterialPageRoute(builder: (context) {
-        return Login();
-      }));
+      Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (context) => Login()),
+        (route) => false,
+      );
     }
   }
 
@@ -112,6 +114,17 @@ class _PasswordOtpState extends State<PasswordOtp> {
       textDirection: app_language_rtl.$ ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
         backgroundColor: Colors.transparent,
+        extendBodyBehindAppBar: true,
+        appBar: Navigator.of(context).canPop()
+            ? AppBar(
+                backgroundColor: Colors.transparent,
+                elevation: 0,
+                leading: IconButton(
+                  icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 20),
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              )
+            : null,
         body: MyTheme.brandBackground(
           context: context,
           child: Stack(
@@ -292,7 +305,7 @@ class _PasswordOtpState extends State<PasswordOtp> {
                     ),
                   ),
                   Padding(
-                    padding: const EdgeInsets.only(top: 100),
+                    padding: const EdgeInsets.only(top: 80),
                     child: InkWell(
                       onTap: () {
                         onTapResend();
@@ -303,6 +316,28 @@ class _PasswordOtpState extends State<PasswordOtp> {
                           textAlign: TextAlign.center,
                           style: TextStyle(
                               color: MyTheme.primary(context),
+                              fontWeight: FontWeight.w600,
+                              decoration: TextDecoration.underline,
+                              fontSize: 13)),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 20),
+                    child: InkWell(
+                      onTap: () {
+                        if (Navigator.of(context).canPop()) {
+                          Navigator.of(context).pop();
+                        } else {
+                          Navigator.of(context, rootNavigator: true).pushReplacement(
+                            MaterialPageRoute(builder: (context) => PasswordForget()),
+                          );
+                        }
+                      },
+                      child: const Text(
+                          "Back to Forget Password",
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                              color: Colors.white70,
                               fontWeight: FontWeight.w600,
                               decoration: TextDecoration.underline,
                               fontSize: 13)),

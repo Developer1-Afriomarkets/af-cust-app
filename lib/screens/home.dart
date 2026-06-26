@@ -525,7 +525,9 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _buildSectionHeader('Explore Top Markets', onViewAll: () {
-              Navigator.push(context, MaterialPageRoute(builder: (context) => const ExplorerMain()));
+              Navigator.of(context, rootNavigator: true).push(
+                MaterialPageRoute(builder: (context) => const ExplorerMain()),
+              );
             }),
             const SizedBox(height: 12),
             SizedBox(
@@ -543,11 +545,13 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
                       child: MarketSquareCard(
                         market: snapshot.data![index],
                         onTap: () {
-                          Navigator.push(context, MaterialPageRoute(builder: (context) {
-                            return ExplorerMain(
-                               initialContext: ExplorerContext().withMarket(snapshot.data![index])
-                            );
-                          }));
+                          Navigator.of(context, rootNavigator: true).push(
+                            MaterialPageRoute(builder: (context) {
+                              return ExplorerMain(
+                                 initialContext: ExplorerContext().withMarket(snapshot.data![index])
+                              );
+                            }),
+                          );
                         },
                       ),
                     ),
@@ -665,7 +669,9 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _buildSectionHeader('Explore States', onViewAll: () {
-              Navigator.push(context, MaterialPageRoute(builder: (context) => const ExplorerMain()));
+              Navigator.of(context, rootNavigator: true).push(
+                MaterialPageRoute(builder: (context) => const ExplorerMain()),
+              );
             }),
             const SizedBox(height: 12),
             SizedBox(
@@ -683,11 +689,13 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
                       child: StateSquareCard(
                         stateModel: snapshot.data![index],
                         onTap: () {
-                          Navigator.push(context, MaterialPageRoute(builder: (context) {
-                            return ExplorerMain(
-                               initialContext: ExplorerContext().withState(snapshot.data![index])
-                            );
-                          }));
+                          Navigator.of(context, rootNavigator: true).push(
+                            MaterialPageRoute(builder: (context) {
+                              return ExplorerMain(
+                                 initialContext: ExplorerContext().withState(snapshot.data![index])
+                              );
+                            }),
+                          );
                         },
                       ),
                     ),
@@ -777,16 +785,7 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
               icon: const Icon(Icons.arrow_back_ios_new, size: 20, color: Colors.white),
               onPressed: () => Navigator.of(context).pop(),
             )
-          : IconButton(
-              icon: Image.asset(
-                'assets/hamburger.png',
-                height: 16,
-                color: Colors.white,
-              ),
-              onPressed: () {
-                AnimatedSidebarScaffold.of(context)?.toggleMenu();
-              },
-            ),
+          : null,
       title: GestureDetector(
         onTap: () {
           Navigator.of(context, rootNavigator: true).push( MaterialPageRoute(builder: (context) {
@@ -875,7 +874,9 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _buildSectionHeader('Handpicked Stores', onViewAll: () {
-               Navigator.push(context, MaterialPageRoute(builder: (context) => const ExplorerMain()));
+               Navigator.of(context, rootNavigator: true).push(
+                 MaterialPageRoute(builder: (context) => const ExplorerMain()),
+               );
             }),
             const SizedBox(height: 12),
             SizedBox(

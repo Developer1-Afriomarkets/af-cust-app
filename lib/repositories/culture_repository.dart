@@ -153,7 +153,8 @@ class CultureRepository {
 
   Future<EconomySnapshot> getEconomyData(ExplorerContext context) async {
     try {
-      if (context.isAtMarketLevel && context.selectedMarket != null) {
+      // 1. Try Market level
+      if (context.selectedMarket != null) {
         final res = await _supabase.from('economy_snapshots')
             .select('*')
             .eq('context_level', 'market')
@@ -162,7 +163,8 @@ class CultureRepository {
         if (res != null) return EconomySnapshot.fromJson(res);
       }
 
-      if (context.isAtStateLevel && context.selectedState != null) {
+      // 2. Try State level fallback
+      if (context.selectedState != null) {
         final res = await _supabase.from('economy_snapshots')
             .select('*')
             .eq('context_level', 'state')
@@ -171,12 +173,14 @@ class CultureRepository {
         if (res != null) return EconomySnapshot.fromJson(res);
       }
 
-      // Region level fallback
-      final res = await _supabase.from('economy_snapshots')
-          .select('*')
-          .eq('context_level', 'region')
-          .maybeSingle();
-      if (res != null) return EconomySnapshot.fromJson(res);
+      // 3. Region level fallback (only if we are not restricted to state/market context)
+      if (context.selectedState == null && context.selectedMarket == null) {
+        final res = await _supabase.from('economy_snapshots')
+            .select('*')
+            .eq('context_level', 'region')
+            .maybeSingle();
+        if (res != null) return EconomySnapshot.fromJson(res);
+      }
       
     } catch (e) {
       // Fallback below
@@ -184,7 +188,9 @@ class CultureRepository {
 
     // Graceful fallback if nothing in DB
     return EconomySnapshot(
-      title: "Regional Economy",
+      title: context.selectedMarket != null
+          ? "${context.selectedMarket!.marketName} Economy"
+          : (context.selectedState != null ? "${context.selectedState!.stateName} Economy" : "Regional Economy"),
       description: "Data not available at this time.",
       gdpContribution: "N/A",
       activeMerchants: "N/A",
@@ -196,15 +202,15 @@ class CultureRepository {
 
   Future<List<ArtisanModel>> getArtisans(ExplorerContext context) async {
     try {
-      if (context.isAtStateLevel && context.selectedState != null) {
+      if (context.selectedState != null) {
         final res = await _supabase.from('artisans')
             .select('*')
             .eq('state_id', context.selectedState!.id);
         
         final list = (res as List).map((e) => ArtisanModel.fromJson(e)).toList();
-        if (list.isNotEmpty) return list;
+        return list; // Do not fall back to other states' artisans!
       }
-      // Fallback: Return all globally featured artisans if no state filter or empty
+      // Region level (no selected state) -> Return all globally featured artisans
       final res = await _supabase.from('artisans').select('*');
       return (res as List).map((e) => ArtisanModel.fromJson(e)).toList();
     } catch (e) {

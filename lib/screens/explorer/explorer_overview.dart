@@ -46,6 +46,16 @@ class _ExplorerOverviewState extends State<ExplorerOverview> {
   bool _showAllContextEntities = false;
   bool _showAllTopProducts = false;
 
+  // Cached futures to prevent reload animations on scroll/setState rebuilds
+  Future<List<dynamic>>? _entitiesFuture;
+  Future<List<dynamic>>? _storesFuture;
+  Future<List<dynamic>>? _fallbackStoresFuture;
+  Future<Map<String, String>>? _analyticsFuture;
+  Future<List<Map<String, String>>>? _adsFuture;
+  Future<List<Map<String, String>>>? _highlightsFuture;
+  Future<List<Map<String, String>>>? _storiesFuture;
+  Future<dynamic>? _productsFuture;
+
   // ── New Sliver Hero state ─────────────────────────────────────────────────
   int _heroTabIndex = 0;
   static const List<String> _heroTabLabels = ["Featured", "Markets", "Stores", "Products"];
@@ -54,6 +64,7 @@ class _ExplorerOverviewState extends State<ExplorerOverview> {
   @override
   void initState() {
     super.initState();
+    _initFutures();
     _fetchBannersAndCategories();
 
     // ── Overscroll trigger for immersive view ──────────────────────────────
@@ -64,6 +75,34 @@ class _ExplorerOverviewState extends State<ExplorerOverview> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       widget.scrollController?.addListener(_checkImmersiveOverscroll);
     });
+  }
+
+  @override
+  void didUpdateWidget(ExplorerOverview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.explorerContext != oldWidget.explorerContext) {
+      _initFutures();
+    }
+  }
+
+  void _initFutures() {
+    final ctx = widget.explorerContext;
+    
+    if (ctx.isAtMarketLevel) {
+      _entitiesFuture = _repository.getStoresByMarket(ctx.selectedMarket!.id);
+    } else if (ctx.isAtStateLevel) {
+      _entitiesFuture = _repository.getMarketsByState(ctx.selectedState!.id);
+    } else {
+      _entitiesFuture = _repository.getStates();
+    }
+    
+    _storesFuture = _repository.getAllStores(regionId: RegionService.currentRegionSync?.id);
+    _fallbackStoresFuture = _repository.getAllStores();
+    _analyticsFuture = _repository.getContextStats(ctx);
+    _adsFuture = _repository.getContextAds(ctx);
+    _highlightsFuture = _repository.getContextHighlights(ctx);
+    _storiesFuture = _repository.getContextStories(ctx);
+    _productsFuture = _repository.getProductsByContext(ctx);
   }
 
   void _checkImmersiveOverscroll() {
@@ -170,7 +209,7 @@ class _ExplorerOverviewState extends State<ExplorerOverview> {
                 isExpanded: _showAllContextEntities),
             const SizedBox(height: 16),
             FutureBuilder(
-              future: _repository.getStoresByMarket(widget.explorerContext.selectedMarket!.id),
+              future: _entitiesFuture,
               builder: (context, AsyncSnapshot<List<dynamic>> snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) return _showAllContextEntities ? _buildLoadingGrid() : const SizedBox(height: 180, child: Center(child: CircularProgressIndicator()));
                 if (!snapshot.hasData || snapshot.data!.isEmpty) return const SizedBox(height: 100, child: Center(child: Text("No stores found in this market.")));
@@ -212,7 +251,7 @@ class _ExplorerOverviewState extends State<ExplorerOverview> {
                 isExpanded: _showAllContextEntities),
             const SizedBox(height: 16),
             FutureBuilder(
-              future: _repository.getMarketsByState(widget.explorerContext.selectedState!.id),
+              future: _entitiesFuture,
               builder: (context, AsyncSnapshot<List<dynamic>> snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) return _showAllContextEntities ? _buildLoadingGrid() : const SizedBox(height: 180, child: Center(child: CircularProgressIndicator()));
                 if (!snapshot.hasData || snapshot.data!.isEmpty) return const SizedBox(height: 100, child: Center(child: Text("No markets found in this state.")));
@@ -266,7 +305,7 @@ class _ExplorerOverviewState extends State<ExplorerOverview> {
               isExpanded: _showAllContextEntities),
           const SizedBox(height: 16),
           FutureBuilder(
-            future: _repository.getStates(),
+            future: _entitiesFuture,
             builder: (context, AsyncSnapshot<List<dynamic>> snapshot) {
               if (snapshot.connectionState == ConnectionState.waiting) return _showAllContextEntities ? _buildLoadingGrid() : const SizedBox(height: 180, child: Center(child: CircularProgressIndicator()));
               if (!snapshot.hasData || snapshot.data!.isEmpty) return const SizedBox(height: 100, child: Center(child: Text("No states available.")));
@@ -293,13 +332,13 @@ class _ExplorerOverviewState extends State<ExplorerOverview> {
           _buildSectionHeader("Featured Stores"),
           const SizedBox(height: 16),
           FutureBuilder(
-            future: _repository.getAllStores(regionId: RegionService.currentRegionSync?.id),
+            future: _storesFuture,
             builder: (context, AsyncSnapshot<List<dynamic>> snapshot) {
               if (snapshot.connectionState == ConnectionState.waiting) return const SizedBox(height: 180, child: Center(child: CircularProgressIndicator()));
               if (!snapshot.hasData || snapshot.data!.isEmpty) {
                  // Fallback to fetch any stores if regional one is empty
                  return FutureBuilder(
-                   future: _repository.getAllStores(),
+                   future: _fallbackStoresFuture,
                    builder: (context, AsyncSnapshot<List<dynamic>> fallbackSnapshot) {
                       if (fallbackSnapshot.connectionState == ConnectionState.waiting) return const SizedBox(height: 180, child: Center(child: CircularProgressIndicator()));
                       if (!fallbackSnapshot.hasData || fallbackSnapshot.data!.isEmpty) return const SizedBox(height: 100, child: Center(child: Text("No stores found.")));
@@ -937,7 +976,7 @@ class _ExplorerOverviewState extends State<ExplorerOverview> {
 
   Widget _buildAnalyticsSliver() {
     return FutureBuilder(
-      future: _repository.getContextStats(widget.explorerContext),
+      future: _analyticsFuture,
       builder: (context, AsyncSnapshot<Map<String, String>> snapshot) {
         if (!snapshot.hasData || snapshot.data!.isEmpty) return const SizedBox.shrink();
         final stats = snapshot.data!;
@@ -1065,7 +1104,7 @@ class _ExplorerOverviewState extends State<ExplorerOverview> {
 
   Widget _buildAdBannerSliver() {
     return FutureBuilder(
-       future: _repository.getContextAds(widget.explorerContext),
+       future: _adsFuture,
        builder: (context, AsyncSnapshot<List<Map<String, String>>> snapshot) {
          if (!snapshot.hasData || snapshot.data!.isEmpty) return const SizedBox.shrink();
          final ad = snapshot.data!.first;
@@ -1103,7 +1142,7 @@ class _ExplorerOverviewState extends State<ExplorerOverview> {
 
   Widget _buildHighlightsSliver() {
     return FutureBuilder(
-      future: _repository.getContextHighlights(widget.explorerContext),
+      future: _highlightsFuture,
       builder: (context, AsyncSnapshot<List<Map<String, String>>> snapshot) {
         if (!snapshot.hasData || snapshot.data!.isEmpty) return const SizedBox.shrink();
         
@@ -1166,7 +1205,7 @@ class _ExplorerOverviewState extends State<ExplorerOverview> {
 
   Widget _buildStoriesSliver() {
     return FutureBuilder(
-      future: _repository.getContextStories(widget.explorerContext),
+      future: _storiesFuture,
       builder: (context, AsyncSnapshot<List<Map<String, String>>> snapshot) {
         if (!snapshot.hasData || snapshot.data!.isEmpty) return const SizedBox.shrink();
         
@@ -1244,7 +1283,7 @@ class _ExplorerOverviewState extends State<ExplorerOverview> {
   Widget _buildTopProductsSliver() {
     return SliverToBoxAdapter(
       child: FutureBuilder(
-        future: _repository.getProductsByContext(widget.explorerContext),
+        future: _productsFuture,
         builder: (context, AsyncSnapshot<dynamic> snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) return _showAllTopProducts ? _buildLoadingGrid() : const SizedBox(height: 260, child: Center(child: CircularProgressIndicator()));
           if (!snapshot.hasData || snapshot.data!.products.isEmpty) return const SizedBox(height: 100, child: Center(child: Text("No products.")));

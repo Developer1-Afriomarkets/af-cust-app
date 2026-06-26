@@ -132,9 +132,10 @@ class _RegistrationState extends State<Registration> {
 
       if (!mounted) return;
       ToastComponent.showDialog('Account created successfully!', context);
-      Navigator.of(context, rootNavigator: true).push( MaterialPageRoute(builder: (context) {
-        return Main();
-      }));
+      Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (context) => Main()),
+        (route) => false,
+      );
     }
   }
 
@@ -146,6 +147,17 @@ class _RegistrationState extends State<Registration> {
       textDirection: app_language_rtl.$ ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
         backgroundColor: Colors.transparent,
+        extendBodyBehindAppBar: true,
+        appBar: Navigator.of(context).canPop()
+            ? AppBar(
+                backgroundColor: Colors.transparent,
+                elevation: 0,
+                leading: IconButton(
+                  icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 20),
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              )
+            : null,
         body: MyTheme.brandBackground(
           context: context,
           child: Stack(
@@ -527,10 +539,14 @@ class _RegistrationState extends State<Registration> {
                                     fontWeight: FontWeight.w700),
                               ),
                               onPressed: () {
-                                Navigator.of(context, rootNavigator: true).push(
-                                    MaterialPageRoute(builder: (context) {
-                                  return Login();
-                                }));
+                                if (Navigator.of(context).canPop()) {
+                                  Navigator.of(context).pop();
+                                } else {
+                                  Navigator.of(context, rootNavigator: true).pushReplacement(
+                                      MaterialPageRoute(builder: (context) {
+                                    return Login();
+                                  }));
+                                }
                               },
                             ),
                           ),
