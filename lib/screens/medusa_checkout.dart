@@ -33,6 +33,11 @@ class _MedusaCheckoutState extends State<MedusaCheckout> {
   final _cityCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
   String _countryCode = 'ng';
+  List<Map<String, String>> _availableCountries = [];
+
+  String get _cartCurrency {
+    return (_cart?['region']?['currency_code'] as String? ?? 'NGN').toUpperCase();
+  }
 
   // ── Step 2 state ──────────────────────────────────────────────────────────
   List<Map<String, dynamic>> _shippingOptions = [];
@@ -54,6 +59,43 @@ class _MedusaCheckoutState extends State<MedusaCheckout> {
     final nameParts = (user_name.$).trim().split(' ');
     _firstNameCtrl.text = nameParts.isNotEmpty ? nameParts.first : '';
     _lastNameCtrl.text = nameParts.length > 1 ? nameParts.skip(1).join(' ') : '';
+    _loadCartAndCountries();
+  }
+
+  Future<void> _loadCartAndCountries() async {
+    setState(() => _isLoading = true);
+    final cart = await MedusaCartService.ensureCart();
+    if (cart != null) {
+      final region = cart['region'] as Map<String, dynamic>?;
+      if (region != null) {
+        final countriesList = region['countries'] as List? ?? [];
+        final parsedCountries = countriesList.map((c) {
+          return {
+            'code': (c['iso_2']?.toString() ?? 'ng').toLowerCase(),
+            'name': c['display_name']?.toString() ?? c['name']?.toString() ?? 'Nigeria',
+          };
+        }).toList();
+
+        setState(() {
+          _cart = cart;
+          _availableCountries = parsedCountries;
+          if (parsedCountries.isNotEmpty) {
+            final hasDefault = parsedCountries.any((c) => c['code'] == _countryCode);
+            if (!hasDefault) {
+              _countryCode = parsedCountries.first['code']!;
+            }
+          }
+          _isLoading = false;
+        });
+        return;
+      }
+    }
+    setState(() {
+      _availableCountries = [
+        {'code': 'ng', 'name': 'Nigeria'},
+      ];
+      _isLoading = false;
+    });
   }
 
   @override
@@ -217,9 +259,14 @@ class _MedusaCheckoutState extends State<MedusaCheckout> {
     return MyTheme.brandBackground(
       context: context,
       child: PopScope(
-        canPop: _currentStep == 0 || _currentStep == 4,
+        canPop: false,
         onPopInvoked: (didPop) {
-          if (!didPop) _handleBack();
+          if (didPop) return;
+          if (_currentStep == 4) {
+            Navigator.of(context).popUntil((r) => r.isFirst);
+          } else {
+            _handleBack();
+          }
         },
         child: Scaffold(
           backgroundColor: Colors.transparent,
@@ -433,7 +480,7 @@ class _MedusaCheckoutState extends State<MedusaCheckout> {
                               style: TextStyle(
                                   color: MyTheme.primaryText(context), fontWeight: FontWeight.w600))),
                       Text(
-                        amount == 0 ? 'Free' : PriceHelper.formatPrice((amount * 100).toInt(), 'NGN'),
+                        amount == 0 ? 'Free' : PriceHelper.formatPrice((amount * 100).toInt(), _cartCurrency),
                         style: TextStyle(
                             color: MyTheme.golden, fontWeight: FontWeight.bold),
                       ),
@@ -745,13 +792,9 @@ class _MedusaCheckoutState extends State<MedusaCheckout> {
   }
 
   Widget _buildDropdownField(BuildContext context) {
-    const countries = [
-      {'code': 'ng', 'name': 'Nigeria'},
-      {'code': 'gh', 'name': 'Ghana'},
-      {'code': 'ke', 'name': 'Kenya'},
-      {'code': 'za', 'name': 'South Africa'},
-      {'code': 'eg', 'name': 'Egypt'},
-    ];
+    final list = _availableCountries.isNotEmpty
+        ? _availableCountries
+        : [{'code': 'ng', 'name': 'Nigeria'}];
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -759,7 +802,7 @@ class _MedusaCheckoutState extends State<MedusaCheckout> {
         value: _countryCode,
         style: TextStyle(color: MyTheme.primaryText(context)),
         dropdownColor: MyTheme.surface(context),
-        items: countries.map((c) {
+        items: list.map((c) {
           return DropdownMenuItem<String>(
             value: c['code'],
             child: Text(c['name']!, style: TextStyle(color: MyTheme.primaryText(context))),

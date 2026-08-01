@@ -87,16 +87,17 @@ class _PasswordForgetState extends State<PasswordForget> {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         extendBodyBehindAppBar: true,
-        appBar: Navigator.of(context).canPop()
-            ? AppBar(
-                backgroundColor: Colors.transparent,
-                elevation: 0,
-                leading: IconButton(
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          automaticallyImplyLeading: false,
+          leading: Navigator.of(context).canPop()
+              ? IconButton(
                   icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 20),
                   onPressed: () => Navigator.of(context).pop(),
-                ),
-              )
-            : null,
+                )
+              : null,
+        ),
         body: MyTheme.brandBackground(
           context: context,
           child: Stack(

@@ -146,7 +146,7 @@ class _CategoryListState extends State<CategoryList> {
         ),
       ),
       elevation: 0.0,
-      titleSpacing: 0,
+      titleSpacing: widget.is_base_category ? 18 : 0,
       actions: [
         const SizedBox(width: 16),
       ],

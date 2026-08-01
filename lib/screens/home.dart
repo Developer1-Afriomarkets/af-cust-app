@@ -820,7 +820,7 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
         ),
       ),
       elevation: 0,
-      titleSpacing: 0,
+      titleSpacing: widget.show_back_button ? 0 : 18,
       actions: [
         // Currency indicator
         Padding(

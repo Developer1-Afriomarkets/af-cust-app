@@ -22,9 +22,16 @@ class _ExplorerDiscoverState extends State<ExplorerDiscover> {
   int _currentVerticalPage = 0;
   List<String> _marketIdsInState = [];
 
+  late Future<List<SpotlightModel>> _allSpotlightsFuture;
+  late Future<EconomySnapshot> _economyFuture;
+  late Future<List<ArtisanModel>> _artisansFuture;
+
   @override
   void initState() {
     super.initState();
+    _allSpotlightsFuture = _repo.getAllSpotlights();
+    _economyFuture = _repo.getEconomyData(widget.explorerContext);
+    _artisansFuture = _repo.getArtisans(widget.explorerContext);
     _loadMarkets();
   }
 
@@ -33,6 +40,14 @@ class _ExplorerDiscoverState extends State<ExplorerDiscover> {
     super.didUpdateWidget(oldWidget);
     if (widget.explorerContext.selectedState != oldWidget.explorerContext.selectedState) {
       _loadMarkets();
+    }
+    if (widget.explorerContext.selectedState != oldWidget.explorerContext.selectedState ||
+        widget.explorerContext.selectedMarket != oldWidget.explorerContext.selectedMarket ||
+        widget.explorerContext.selectedStore != oldWidget.explorerContext.selectedStore) {
+      setState(() {
+        _economyFuture = _repo.getEconomyData(widget.explorerContext);
+        _artisansFuture = _repo.getArtisans(widget.explorerContext);
+      });
     }
   }
 
@@ -123,7 +138,7 @@ class _ExplorerDiscoverState extends State<ExplorerDiscover> {
   Widget _buildTwoDimensionalSpotlights() {
     return SliverToBoxAdapter(
       child: FutureBuilder<List<SpotlightModel>>(
-        future: _repo.getAllSpotlights(),
+        future: _allSpotlightsFuture,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return _shimmerSpotlightGrid();
@@ -313,7 +328,7 @@ class _ExplorerDiscoverState extends State<ExplorerDiscover> {
   Widget _buildEconomySliver() {
     return SliverToBoxAdapter(
       child: FutureBuilder<EconomySnapshot>(
-        future: _repo.getEconomyData(widget.explorerContext),
+        future: _economyFuture,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: _shimmerBox(220));
@@ -468,7 +483,7 @@ class _ExplorerDiscoverState extends State<ExplorerDiscover> {
     return SliverPadding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       sliver: FutureBuilder<List<ArtisanModel>>(
-        future: _repo.getArtisans(widget.explorerContext),
+        future: _artisansFuture,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return SliverGrid.builder(

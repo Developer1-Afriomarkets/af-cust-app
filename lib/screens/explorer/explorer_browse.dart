@@ -37,10 +37,40 @@ class _ExplorerBrowseState extends State<ExplorerBrowse> {
   List<String> _selectedBrands = [];
   int _activeFilterCount = 0;
 
+  Future<dynamic>? _resultsFuture;
+
   @override
   void initState() {
     super.initState();
     _selectedEntityType = _getAvailableEntityTypes().first;
+    _refreshResults();
+  }
+
+  void _refreshResults() {
+    if (_selectedEntityType == "States") {
+      _resultsFuture = _repository.getStates(query: _searchQuery);
+    } else if (_selectedEntityType == "Markets") {
+      final stateId = widget.explorerContext.selectedState?.id;
+      if (stateId != null) {
+        _resultsFuture = _repository.getMarketsByState(stateId, query: _searchQuery);
+      } else {
+        _resultsFuture = Future.value([]);
+      }
+    } else if (_selectedEntityType == "Stores") {
+      final marketId = widget.explorerContext.selectedMarket?.id ?? 'global';
+      final stateId = widget.explorerContext.selectedState?.id;
+      _resultsFuture = _repository.getStoresByMarket(marketId, query: _searchQuery, stateId: stateId);
+    } else if (_selectedEntityType == "Products") {
+      _resultsFuture = _repository.getProductsByContext(
+        widget.explorerContext,
+        query: _searchQuery,
+        sort_key: _selectedSort,
+        minPrice: _minPrice,
+        maxPrice: _maxPrice,
+        categoryId: _selectedCategoryId,
+        brandIds: _selectedBrands,
+      );
+    }
   }
 
   void _updateFilterCount() {
@@ -84,7 +114,10 @@ class _ExplorerBrowseState extends State<ExplorerBrowse> {
     final selected = _selectedSort == value;
     return ListTile(
       onTap: () {
-        setState(() => _selectedSort = value);
+        setState(() {
+          _selectedSort = value;
+          _refreshResults();
+        });
         Navigator.pop(context);
       },
       contentPadding: EdgeInsets.zero,
@@ -236,6 +269,9 @@ class _ExplorerBrowseState extends State<ExplorerBrowse> {
                     child: ElevatedButton(
                       onPressed: () {
                         _updateFilterCount();
+                        setState(() {
+                          _refreshResults();
+                        });
                         Navigator.pop(context);
                       },
                       style: ElevatedButton.styleFrom(
@@ -269,6 +305,7 @@ class _ExplorerBrowseState extends State<ExplorerBrowse> {
           _selectedEntityType = availableTypes.first;
         });
       }
+      _refreshResults();
     }
   }
 
@@ -313,7 +350,7 @@ class _ExplorerBrowseState extends State<ExplorerBrowse> {
 
   Widget _buildStateResults() {
     return FutureBuilder(
-      future: _repository.getStates(query: _searchQuery),
+      future: _resultsFuture as Future<List<dynamic>>?,
       builder: (context, AsyncSnapshot<List<dynamic>> snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) return _buildLoadingGrid();
         if (!snapshot.hasData || snapshot.data!.isEmpty) return Center(child: Text("No states found."));
@@ -342,15 +379,13 @@ class _ExplorerBrowseState extends State<ExplorerBrowse> {
   }
 
   Widget _buildMarketResults() {
-    // If at Region level, getting all markets by query isn't directly supported by getMarketsByState
-    // So if state is null, we can query all markets or show a message
     final stateId = widget.explorerContext.selectedState?.id;
     if (stateId == null) {
       return Center(child: Text("Please select a state first from Overview to search its markets."));
     }
 
     return FutureBuilder(
-      future: _repository.getMarketsByState(stateId, query: _searchQuery),
+      future: _resultsFuture as Future<List<dynamic>>?,
       builder: (context, AsyncSnapshot<List<dynamic>> snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) return _buildLoadingGrid();
         if (!snapshot.hasData || snapshot.data!.isEmpty) return Center(child: Text("No markets found."));
@@ -379,10 +414,8 @@ class _ExplorerBrowseState extends State<ExplorerBrowse> {
   }
 
   Widget _buildStoreResults() {
-    final marketId = widget.explorerContext.selectedMarket?.id ?? 'global';
-    final stateId = widget.explorerContext.selectedState?.id;
     return FutureBuilder(
-      future: _repository.getStoresByMarket(marketId, query: _searchQuery, stateId: stateId),
+      future: _resultsFuture as Future<List<dynamic>>?,
       builder: (context, AsyncSnapshot<List<dynamic>> snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) return _buildLoadingGrid();
         if (!snapshot.hasData || snapshot.data!.isEmpty) return Center(child: Text("No stores found."));
@@ -404,15 +437,7 @@ class _ExplorerBrowseState extends State<ExplorerBrowse> {
 
   Widget _buildProductResults() {
     return FutureBuilder(
-      future: _repository.getProductsByContext(
-        widget.explorerContext, 
-        query: _searchQuery, 
-        sort_key: _selectedSort,
-        minPrice: _minPrice,
-        maxPrice: _maxPrice,
-        categoryId: _selectedCategoryId,
-        brandIds: _selectedBrands,
-      ),
+      future: _resultsFuture,
       builder: (context, AsyncSnapshot<dynamic> snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) return _buildLoadingGrid();
         if (!snapshot.hasData || snapshot.data!.products.isEmpty) {
@@ -498,6 +523,7 @@ class _ExplorerBrowseState extends State<ExplorerBrowse> {
                     _selectedCategoryId = null;
                     _selectedBrands = [];
                     _activeFilterCount = 0;
+                    _refreshResults();
                   });
                 }
               },
@@ -631,11 +657,13 @@ class _ExplorerBrowseState extends State<ExplorerBrowse> {
             onChanged: (value) {
               setState(() {
                 _searchQuery = value;
+                _refreshResults();
               });
             },
             onSubmitted: (value) {
               setState(() {
                 _searchQuery = value;
+                _refreshResults();
               });
             },
             style: TextStyle(color: MyTheme.primaryText(context)),

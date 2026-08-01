@@ -33,7 +33,7 @@ class AppConfig {
   static const String RAW_BASE_URL = "${PROTOCOL}${DOMAIN_PATH}";
   static const String BASE_URL = "${RAW_BASE_URL}/${API_ENDPATH}";
   static const String BASE_PATH = "${RAW_BASE_URL}/${PUBLIC_FOLDER}/";
-
+ 
   // ═══════════════════════════════════════════════════════════════════════════
   // Supabase Configuration
   // ═══════════════════════════════════════════════════════════════════════════

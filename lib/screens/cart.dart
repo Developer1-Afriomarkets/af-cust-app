@@ -178,10 +178,11 @@ class _CartState extends State<Cart> {
             ),
             if (_isLoading)
               const Center(child: CircularProgressIndicator()),
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: _buildBottomBar(),
-            ),
+            if (is_logged_in.$ == true)
+              Align(
+                alignment: Alignment.bottomCenter,
+                child: _buildBottomBar(),
+              ),
           ],
         ),
       ),
@@ -416,7 +417,7 @@ class _CartState extends State<Cart> {
         left: 16,
         right: 16,
         top: 16,
-        bottom: widget.has_bottomnav ? 85 : 16,
+        bottom: widget.has_bottomnav ? 20 : 16,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
