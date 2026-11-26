@@ -399,10 +399,10 @@ class _ExplorerOverviewState extends State<ExplorerOverview> {
       peekTitle = "Top Stores";
       peekImageUrl = "";
     } else {
-      heroTitle = "Aba Trade Complex";
-      heroMeta  = "Flagship Market  ·  Abia  ·  Featured";
+      heroTitle = "African Physical Markets";
+      heroMeta  = "${RegionService.currentRegionSync?.name ?? 'Afriomarkets'}  ·  Live Stalls & Goods";
       heroBannerUrl = "";
-      peekTitle = "Alaba Int'l";
+      peekTitle = "Explore Markets";
       peekImageUrl = "";
     }
 
@@ -1085,13 +1085,6 @@ class _ExplorerOverviewState extends State<ExplorerOverview> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                  ),
-                  const SizedBox(width: 4),
-                  // MOCK Trend indicator
-                  Icon(
-                    Icons.trending_up_rounded,
-                    size: 12,
-                    color: MyTheme.market_green.withOpacity(0.7),
                   ),
                 ],
               ),

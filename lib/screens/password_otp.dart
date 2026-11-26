@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:afriomarkets_cust_app/custom/input_decorations.dart';
 import 'package:afriomarkets_cust_app/custom/toast_component.dart';
 
-import 'package:afriomarkets_cust_app/repositories/auth_repository.dart';
+import 'package:afriomarkets_cust_app/services/medusa_auth_service.dart';
 import 'package:afriomarkets_cust_app/screens/login.dart';
 import 'package:afriomarkets_cust_app/screens/password_forget.dart';
 import 'package:afriomarkets_cust_app/helpers/shared_value_helper.dart';
@@ -25,6 +25,9 @@ class _PasswordOtpState extends State<PasswordOtp> {
   TextEditingController _codeController = TextEditingController();
   TextEditingController _passwordController = TextEditingController();
   TextEditingController _passwordConfirmController = TextEditingController();
+  bool _isSubmitting = false;
+  bool _obscurePassword = true;
+  bool _obscureConfirm = true;
 
   @override
   void initState() {
@@ -43,14 +46,13 @@ class _PasswordOtpState extends State<PasswordOtp> {
   }
 
   onPressConfirm() async {
-    var code = _codeController.text.toString();
-    var password = _passwordController.text.toString();
-    var password_confirm = _passwordConfirmController.text.toString();
+    var code = _codeController.text.trim();
+    var password = _passwordController.text;
+    var password_confirm = _passwordConfirmController.text;
 
-    if (code == "") {
+    if (code.length < 6) {
       ToastComponent.showDialog(
-          AppLocalizations.of(context)!.password_otp_screen_code_warning,
-          context);
+          'Please enter the 6-digit recovery code.', context);
       return;
     } else if (password == "") {
       ToastComponent.showDialog(
@@ -77,14 +79,18 @@ class _PasswordOtpState extends State<PasswordOtp> {
       return;
     }
 
-    var passwordConfirmResponse =
-        await AuthRepository().getPasswordConfirmResponse(code, password);
+    setState(() => _isSubmitting = true);
+    final res = await MedusaAuthService.resetPasswordWithOtp(
+      identifier: widget.email_or_code,
+      code: code,
+      password: password,
+    );
 
-    if (passwordConfirmResponse.result == false) {
-      ToastComponent.showDialog(passwordConfirmResponse.message ?? "", context);
-    } else {
-      ToastComponent.showDialog(passwordConfirmResponse.message ?? "", context);
+    if (!mounted) return;
+    setState(() => _isSubmitting = false);
+    ToastComponent.showDialog(res.message, context);
 
+    if (res.success) {
       Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
         MaterialPageRoute(builder: (context) => Login()),
         (route) => false,
@@ -93,16 +99,9 @@ class _PasswordOtpState extends State<PasswordOtp> {
   }
 
   onTapResend() async {
-    var passwordResendCodeResponse = await AuthRepository()
-        .getPasswordResendCodeResponse(widget.email_or_code, widget.verify_by);
-
-    if (passwordResendCodeResponse.result == false) {
-      ToastComponent.showDialog(
-          passwordResendCodeResponse.message ?? "", context);
-    } else {
-      ToastComponent.showDialog(
-          passwordResendCodeResponse.message ?? "", context);
-    }
+    final res = await MedusaAuthService.requestPasswordOtp(widget.email_or_code);
+    if (!mounted) return;
+    ToastComponent.showDialog(res.message, context);
   }
 
   @override
@@ -121,7 +120,7 @@ class _PasswordOtpState extends State<PasswordOtp> {
           automaticallyImplyLeading: false,
           leading: Navigator.of(context).canPop()
               ? IconButton(
-                  icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 20),
+                  icon: Icon(Icons.arrow_back_ios_new, color: MyTheme.primaryText(context), size: 20),
                   onPressed: () => Navigator.of(context).pop(),
                 )
               : null,
@@ -193,11 +192,19 @@ class _PasswordOtpState extends State<PasswordOtp> {
                                   height: 48,
                                   child: TextField(
                                     controller: _codeController,
+                                    keyboardType: TextInputType.number,
+                                    maxLength: 6,
+                                    textAlign: TextAlign.center,
                                     autofocus: false,
-                                    style: TextStyle(color: MyTheme.primaryText(context)),
+                                    style: TextStyle(
+                                      color: MyTheme.primaryText(context),
+                                      fontSize: 20,
+                                      letterSpacing: 8,
+                                      fontWeight: FontWeight.bold,
+                                    ),
                                     decoration:
                                         InputDecorations.buildInputDecoration_1(context,
-                                            hint_text: "A X B 4 J H"),
+                                            hint_text: "000000").copyWith(counterText: ''),
                                   ),
                                 ),
                             ],
@@ -286,17 +293,23 @@ class _PasswordOtpState extends State<PasswordOtp> {
                                     borderRadius: BorderRadius.all(
                                         Radius.circular(12.0))),
                               ),
-                              child: Text(
-                                AppLocalizations.of(context)!
-                                    .common_confirm_ucfirst,
-                                style: TextStyle(
-                                    color: MyTheme.isDark(context)
-                                        ? const Color(0xFF1A1400)
-                                        : Colors.white,
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w700),
-                              ),
-                              onPressed: () {
+                              child: _isSubmitting
+                                  ? const SizedBox(
+                                      width: 20,
+                                      height: 20,
+                                      child: CircularProgressIndicator(
+                                          strokeWidth: 2, color: Colors.white))
+                                  : Text(
+                                      AppLocalizations.of(context)!
+                                          .common_confirm_ucfirst,
+                                      style: TextStyle(
+                                          color: MyTheme.isDark(context)
+                                              ? const Color(0xFF1A1400)
+                                              : Colors.white,
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w700),
+                                    ),
+                              onPressed: _isSubmitting ? null : () {
                                 onPressConfirm();
                               },
                             ),
@@ -334,11 +347,11 @@ class _PasswordOtpState extends State<PasswordOtp> {
                           );
                         }
                       },
-                      child: const Text(
+                      child: Text(
                           "Back to Forget Password",
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                              color: Colors.white70,
+                              color: MyTheme.secondaryText(context),
                               fontWeight: FontWeight.w600,
                               decoration: TextDecoration.underline,
                               fontSize: 13)),

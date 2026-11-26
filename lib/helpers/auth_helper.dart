@@ -24,8 +24,9 @@ class AuthHelper {
   }
 
   /// Called after a successful Medusa auth operation (login / register /
-  /// session restore).  Updates all SharedValue globals so every screen
-  /// correctly sees the user as logged in.
+  /// session restore). Updates all SharedValue globals so every screen
+  /// correctly sees the user as logged in, while NEVER wiping an existing
+  /// valid access token when a profile refresh omits `result.token`.
   void setUserDataFromMedusa(AuthResult result) {
     if (!result.success) return;
 
@@ -41,24 +42,27 @@ class AuthHelper {
     user_phone.$ = result.customerPhone;
     user_phone.save();
 
-    // Medusa customers don't have a legacy int user_id.
-    // Store a stable hash so code that reads user_id.$ still works.
+    // Medusa customers use string IDs (cus_...). Store a stable int hash
+    // so legacy code reading user_id.$ keeps working.
     final idStr = result.customerId;
     if (idStr.isNotEmpty) {
-      user_id.$ = idStr.hashCode.abs();
+      user_id.$ = MedusaAuthService.stableId(idStr);
       user_id.save();
     }
 
-    // No avatar from Medusa by default; clear any stale value.
-    avatar_original.$ = "";
-    avatar_original.save();
-
-    // Map explicit Web JWT Bearer strings to universally authorize generic legacy repository calls unconditionally
-    access_token.$ = result.token ?? "";
-    access_token.save();
+    // Preserve real Medusa Bearer JWT; never overwrite with empty string.
+    final incomingToken = result.token;
+    if (incomingToken != null && incomingToken.isNotEmpty) {
+      access_token.$ = incomingToken;
+      access_token.save();
+    }
   }
 
-  void clearUserData() {
+  /// Signs out of Medusa (clearing stored JWT, session cookie, customer ID),
+  /// clears cached cart ID, and resets all persisted user SharedValues.
+  Future<void> clearUserData() async {
+    await MedusaAuthService.logout();
+
     is_logged_in.$ = false;
     is_logged_in.save();
     access_token.$ = "";
@@ -73,5 +77,7 @@ class AuthHelper {
     user_phone.save();
     avatar_original.$ = "";
     avatar_original.save();
+    medusa_cart_id.$ = "";
+    medusa_cart_id.save();
   }
 }

@@ -56,12 +56,16 @@ class _RegionPickerState extends State<RegionPicker> {
   }
 
   Future<void> _selectRegion(MedusaRegion region) async {
+    if (_isLoading) return;
+    setState(() => _isLoading = true);
     final countryCode =
         region.countries.isNotEmpty ? region.countries.first.iso2 : 'ng';
-    await RegionService.setRegion(region, countryCode);
+    // Persists region AND updates active Medusa cart's region_id
+    await RegionService.setRegion(region, countryCode, syncCart: true);
     if (mounted) {
       setState(() {
         _selectedRegion = region;
+        _isLoading = false;
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

@@ -134,6 +134,7 @@ class MedusaAuthService {
           success: true,
           message: 'Account created successfully',
           customer: loginResult.customer,
+          token: loginResult.token,
         );
       } else {
         final body = _safeJsonDecode(response.body);
@@ -177,10 +178,12 @@ class MedusaAuthService {
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
+        final existingToken = await getBearerToken();
         return AuthResult(
           success: true,
           message: 'Profile updated successfully',
           customer: data['customer'],
+          token: existingToken,
         );
       } else {
         final data = _safeJsonDecode(response.body);
@@ -207,7 +210,7 @@ class MedusaAuthService {
   static Future<AuthResult> getCustomerProfile() async {
     try {
       final headers = await getAuthBearerHeaders();
-      if (!headers.containsKey('Authorization')) {
+      if (!headers.containsKey('Authorization') && !headers.containsKey('Cookie')) {
         return AuthResult(success: false, message: 'Not logged in');
       }
 
@@ -219,12 +222,20 @@ class MedusaAuthService {
 
       if (response.statusCode == 200) {
         final body = jsonDecode(response.body) as Map<String, dynamic>;
+        final customer = body['customer'] as Map<String, dynamic>?;
+        if (customer != null && customer['id'] != null) {
+          await _storeCustomerId(customer['id'].toString());
+        }
+        final existingToken = await getBearerToken();
         return AuthResult(
           success: true,
-          customer: body['customer'] as Map<String, dynamic>?,
+          customer: customer,
+          token: existingToken,
         );
-      } else {
+      } else if (response.statusCode == 401 || response.statusCode == 403) {
         await clearSession();
+        return AuthResult(success: false, message: 'Session expired');
+      } else {
         return AuthResult(success: false, message: 'Failed to load profile');
       }
     } catch (e) {
@@ -232,10 +243,282 @@ class MedusaAuthService {
     }
   }
 
-  /// Logout — clear local storage.
+  /// Logout — revoke server session cookie (best-effort) and clear local tokens.
   static Future<void> logout() async {
-    // Medusa tokens are generally stateless (or simply forgotten by dropping the token client-side)
+    try {
+      final headers = await getAuthBearerHeaders();
+      if (headers.containsKey('Authorization') || headers.containsKey('Cookie')) {
+        await medusaClient
+            .delete(Uri.parse('$_baseUrl/store/auth'), headers: headers)
+            .timeout(const Duration(seconds: 5));
+      }
+    } catch (_) {}
     await clearSession();
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  //  Live Signup OTP Flows
+  // ═══════════════════════════════════════════════════════════════════════
+
+  /// POST /store/customers/signup-otp/send
+  static Future<OtpApiResult> sendSignupOtp({
+    required String phone,
+    String? email,
+  }) async {
+    try {
+      final cleanedPhone = phone.trim();
+      final cleanedEmail = email?.trim().toLowerCase() ?? '';
+      final response = await medusaClient.post(
+        Uri.parse('$_baseUrl/store/customers/signup-otp/send'),
+        headers: _jsonHeaders,
+        body: jsonEncode({
+          'phone': cleanedPhone,
+          if (cleanedEmail.isNotEmpty) 'email': cleanedEmail,
+        }),
+      );
+      final data = _safeJsonDecode(response.body) ?? {};
+
+      if (response.statusCode == 409 || data['already_registered'] == true) {
+        return OtpApiResult(
+          success: false,
+          alreadyRegistered: true,
+          message: data['message']?.toString() ??
+              'An account with this phone number or email already exists.',
+        );
+      }
+
+      if (response.statusCode >= 200 &&
+          response.statusCode < 300 &&
+          data['success'] == true) {
+        return OtpApiResult(
+          success: true,
+          message: data['message']?.toString() ?? 'Verification code sent!',
+          maskedPhone: data['masked_phone']?.toString(),
+          maskedEmail: data['masked_email']?.toString(),
+        );
+      }
+
+      return OtpApiResult(
+        success: false,
+        message: data['message']?.toString() ??
+            'Failed to send verification code. Please try again.',
+      );
+    } catch (e) {
+      return const OtpApiResult(
+        success: false,
+        message: 'Connection error while sending verification code.',
+      );
+    }
+  }
+
+  /// POST /store/customers/signup-otp/verify
+  static Future<OtpApiResult> verifySignupOtp({
+    required String phone,
+    required String code,
+  }) async {
+    try {
+      final response = await medusaClient.post(
+        Uri.parse('$_baseUrl/store/customers/signup-otp/verify'),
+        headers: _jsonHeaders,
+        body: jsonEncode({
+          'phone': phone.trim(),
+          'code': code.trim(),
+        }),
+      );
+      final data = _safeJsonDecode(response.body) ?? {};
+      final isValid = response.statusCode >= 200 &&
+          response.statusCode < 300 &&
+          (data['valid'] == true || data['success'] == true);
+
+      return OtpApiResult(
+        success: isValid,
+        valid: isValid,
+        normalizedPhone: data['phone']?.toString(),
+        message: data['message']?.toString() ??
+            (isValid
+                ? 'Phone verified successfully!'
+                : 'Invalid or expired verification code.'),
+      );
+    } catch (e) {
+      return const OtpApiResult(
+        success: false,
+        valid: false,
+        message: 'Connection error while verifying code.',
+      );
+    }
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  //  Live Password Recovery OTP Flows
+  // ═══════════════════════════════════════════════════════════════════════
+
+  /// POST /store/customers/password-otp/request
+  static Future<OtpApiResult> requestPasswordOtp(String identifier) async {
+    try {
+      final response = await medusaClient.post(
+        Uri.parse('$_baseUrl/store/customers/password-otp/request'),
+        headers: _jsonHeaders,
+        body: jsonEncode({'identifier': identifier.trim()}),
+      );
+      final data = _safeJsonDecode(response.body) ?? {};
+      final ok = response.statusCode >= 200 &&
+          response.statusCode < 300 &&
+          data['success'] == true;
+
+      return OtpApiResult(
+        success: ok,
+        message: data['message']?.toString() ??
+            (ok
+                ? 'Recovery code sent!'
+                : 'No registered customer account found with that email or phone number.'),
+        maskedEmail: data['masked_email']?.toString(),
+        maskedPhone: data['masked_phone']?.toString(),
+      );
+    } catch (e) {
+      return const OtpApiResult(
+        success: false,
+        message: 'Connection error while requesting recovery code.',
+      );
+    }
+  }
+
+  /// POST /store/customers/password-otp/verify
+  static Future<OtpApiResult> verifyPasswordOtp({
+    required String identifier,
+    required String code,
+  }) async {
+    try {
+      final response = await medusaClient.post(
+        Uri.parse('$_baseUrl/store/customers/password-otp/verify'),
+        headers: _jsonHeaders,
+        body: jsonEncode({
+          'identifier': identifier.trim(),
+          'code': code.trim(),
+        }),
+      );
+      final data = _safeJsonDecode(response.body) ?? {};
+      final isValid = response.statusCode >= 200 &&
+          response.statusCode < 300 &&
+          (data['valid'] == true || data['success'] == true);
+
+      return OtpApiResult(
+        success: isValid,
+        valid: isValid,
+        message: data['message']?.toString() ??
+            (isValid
+                ? 'Code verified! Please set your new password.'
+                : 'Invalid or expired verification code.'),
+      );
+    } catch (e) {
+      return const OtpApiResult(
+        success: false,
+        valid: false,
+        message: 'Connection error while verifying code.',
+      );
+    }
+  }
+
+  /// POST /store/customers/password-otp/reset
+  static Future<OtpApiResult> resetPasswordWithOtp({
+    required String identifier,
+    required String code,
+    required String password,
+  }) async {
+    try {
+      final response = await medusaClient.post(
+        Uri.parse('$_baseUrl/store/customers/password-otp/reset'),
+        headers: _jsonHeaders,
+        body: jsonEncode({
+          'identifier': identifier.trim(),
+          'code': code.trim(),
+          'password': password,
+        }),
+      );
+      final data = _safeJsonDecode(response.body) ?? {};
+      final ok = response.statusCode >= 200 &&
+          response.statusCode < 300 &&
+          data['success'] == true;
+
+      return OtpApiResult(
+        success: ok,
+        email: data['email']?.toString(),
+        message: data['message']?.toString() ??
+            (ok
+                ? 'Password updated successfully!'
+                : 'Failed to reset password. Your code may have expired.'),
+      );
+    } catch (e) {
+      return const OtpApiResult(
+        success: false,
+        message: 'Connection error while resetting password.',
+      );
+    }
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  //  Saved Customer Addresses
+  // ═══════════════════════════════════════════════════════════════════════
+
+  /// GET /store/customers/me/addresses (with fallback to /store/customers/me)
+  static Future<List<Map<String, dynamic>>> getCustomerAddresses() async {
+    try {
+      final headers = await getAuthBearerHeaders();
+      if (!headers.containsKey('Authorization') && !headers.containsKey('Cookie')) {
+        return [];
+      }
+
+      // Primary: /store/customers/me/addresses
+      try {
+        final res = await medusaClient.get(
+          Uri.parse('$_baseUrl/store/customers/me/addresses'),
+          headers: headers,
+        );
+        if (res.statusCode == 200) {
+          final body = _safeJsonDecode(res.body);
+          final raw = body?['addresses'] ??
+              body?['shipping_addresses'] ??
+              body?['customer']?['shipping_addresses'];
+          if (raw is List) {
+            return raw.whereType<Map<String, dynamic>>().toList();
+          }
+        }
+      } catch (_) {}
+
+      // Fallback: /store/customers/me -> customer.shipping_addresses
+      final profileRes = await medusaClient.get(
+        Uri.parse('$_baseUrl/store/customers/me'),
+        headers: headers,
+      );
+      if (profileRes.statusCode == 200) {
+        final body = _safeJsonDecode(profileRes.body);
+        final raw = body?['customer']?['shipping_addresses'];
+        if (raw is List) {
+          return raw.whereType<Map<String, dynamic>>().toList();
+        }
+      }
+    } catch (e) {
+      debugPrint('[MedusaAuthService] getCustomerAddresses error: $e');
+    }
+    return [];
+  }
+
+  /// POST /store/customers/me/addresses
+  static Future<bool> addCustomerAddress(Map<String, dynamic> address) async {
+    try {
+      final headers = await getAuthBearerHeaders();
+      if (!headers.containsKey('Authorization') && !headers.containsKey('Cookie')) {
+        return false;
+      }
+      final res = await medusaClient.post(
+        Uri.parse('$_baseUrl/store/customers/me/addresses'),
+        headers: headers,
+        body: jsonEncode({'address': address}),
+      );
+      return res.statusCode == 200 || res.statusCode == 201;
+    } catch (e) {
+      debugPrint('[MedusaAuthService] addCustomerAddress error: $e');
+      return false;
+    }
   }
 
   // ═══════════════════════════════════════════════════════════════════════
@@ -361,5 +644,28 @@ class AuthResult {
   String get customerPhone => customer?['phone'] ?? '';
 
   String get customerId => customer?['id']?.toString() ?? '';
+}
+
+/// Result of a live Signup or Password Recovery OTP API call.
+class OtpApiResult {
+  final bool success;
+  final bool valid;
+  final bool alreadyRegistered;
+  final String message;
+  final String? maskedPhone;
+  final String? maskedEmail;
+  final String? normalizedPhone;
+  final String? email;
+
+  const OtpApiResult({
+    required this.success,
+    this.valid = false,
+    this.alreadyRegistered = false,
+    this.message = '',
+    this.maskedPhone,
+    this.maskedEmail,
+    this.normalizedPhone,
+    this.email,
+  });
 }
 

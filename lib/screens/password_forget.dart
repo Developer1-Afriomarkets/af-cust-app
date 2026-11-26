@@ -9,7 +9,7 @@ import 'package:afriomarkets_cust_app/screens/password_otp.dart';
 import 'package:afriomarkets_cust_app/screens/login.dart';
 import 'package:afriomarkets_cust_app/custom/toast_component.dart';
 
-import 'package:afriomarkets_cust_app/repositories/auth_repository.dart';
+import 'package:afriomarkets_cust_app/services/medusa_auth_service.dart';
 import 'package:afriomarkets_cust_app/helpers/shared_value_helper.dart';
 import 'package:afriomarkets_cust_app/l10n/app_localizations.dart';
 
@@ -20,9 +20,10 @@ class PasswordForget extends StatefulWidget {
 
 class _PasswordForgetState extends State<PasswordForget> {
   String _send_code_by = "email"; //phone or email
-  String initialCountry = 'US';
-  PhoneNumber phoneCode = PhoneNumber(isoCode: 'US');
+  String initialCountry = 'NG';
+  PhoneNumber phoneCode = PhoneNumber(isoCode: 'NG', dialCode: '+234');
   String _phone = "";
+  bool _isSending = false;
 
   //controllers
   TextEditingController _emailController = TextEditingController();
@@ -47,35 +48,36 @@ class _PasswordForgetState extends State<PasswordForget> {
   }
 
   onPressSendCode() async {
-    var email = _emailController.text.toString();
+    var email = _emailController.text.trim();
+    var identifier = _send_code_by == 'email' ? email : _phone.trim();
 
     if (_send_code_by == 'email' && email == "") {
       ToastComponent.showDialog(
           AppLocalizations.of(context)!.password_forget_screen_email_warning,
           context);
       return;
-    } else if (_send_code_by == 'phone' && _phone == "") {
+    } else if (_send_code_by == 'phone' && _phone.trim() == "") {
       ToastComponent.showDialog(
           AppLocalizations.of(context)!.password_forget_screen_phone_warning,
           context);
       return;
     }
 
-    var passwordForgetResponse = await AuthRepository()
-        .getPasswordForgetResponse(
-            _send_code_by == 'email' ? email : _phone, _send_code_by);
+    setState(() => _isSending = true);
+    final res = await MedusaAuthService.requestPasswordOtp(identifier);
+    if (!mounted) return;
+    setState(() => _isSending = false);
 
-    if (passwordForgetResponse.result == false) {
-      ToastComponent.showDialog(passwordForgetResponse.message ?? "", context);
-    } else {
-      ToastComponent.showDialog(passwordForgetResponse.message ?? "", context);
-
-      Navigator.of(context, rootNavigator: true).push( MaterialPageRoute(builder: (context) {
-        return PasswordOtp(
-          verify_by: _send_code_by,
-          email_or_code: _send_code_by == 'email' ? email : _phone,
-        );
-      }));
+    ToastComponent.showDialog(res.message, context);
+    if (res.success) {
+      Navigator.of(context, rootNavigator: true).push(
+        MaterialPageRoute(
+          builder: (context) => PasswordOtp(
+            verify_by: _send_code_by,
+            email_or_code: identifier,
+          ),
+        ),
+      );
     }
   }
 
@@ -93,7 +95,7 @@ class _PasswordForgetState extends State<PasswordForget> {
           automaticallyImplyLeading: false,
           leading: Navigator.of(context).canPop()
               ? IconButton(
-                  icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 20),
+                  icon: Icon(Icons.arrow_back_ios_new, color: MyTheme.primaryText(context), size: 20),
                   onPressed: () => Navigator.of(context).pop(),
                 )
               : null,
@@ -115,7 +117,7 @@ class _PasswordForgetState extends State<PasswordForget> {
                         height: 140,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: Colors.white.withOpacity(0.08),
+                          color: MyTheme.isDark(context) ? Colors.white.withOpacity(0.08) : Colors.white,
                           border: Border.all(
                               color: MyTheme.golden.withOpacity(0.4), width: 2),
                           boxShadow: [
@@ -140,9 +142,9 @@ class _PasswordForgetState extends State<PasswordForget> {
                       child: Column(
                         children: [
                           Text(
-                            "Forget Password ?",
+                            "Reset Password",
                             style: TextStyle(
-                                color: Colors.white,
+                                color: MyTheme.primaryText(context),
                                 fontSize: 26,
                                 letterSpacing: 1.5,
                                 fontWeight: FontWeight.w900),
@@ -187,7 +189,7 @@ class _PasswordForgetState extends State<PasswordForget> {
                                 crossAxisAlignment: CrossAxisAlignment.end,
                                 children: [
                                   Container(
-                                    height: 36,
+                                    height: 48,
                                     child: TextField(
                                       controller: _emailController,
                                       autofocus: false,
@@ -227,7 +229,7 @@ class _PasswordForgetState extends State<PasswordForget> {
                                 crossAxisAlignment: CrossAxisAlignment.end,
                                 children: [
                                   Container(
-                                    height: 36,
+                                    height: 48,
                                     child: CustomInternationalPhoneNumberInput(
                                       onInputChanged: (PhoneNumber number) {
                                         print(number.phoneNumber);
@@ -296,16 +298,23 @@ class _PasswordForgetState extends State<PasswordForget> {
                                       borderRadius: BorderRadius.all(
                                           Radius.circular(12.0))),
                                 ),
-                                child: Text(
-                                  "Send Code",
-                                  style: TextStyle(
-                                      color: MyTheme.isDark(context)
-                                          ? const Color(0xFF1A1400)
-                                          : Colors.white,
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w700),
-                                ),
-                                onPressed: () {
+                                child: _isSending
+                                    ? const SizedBox(
+                                        width: 20,
+                                        height: 20,
+                                        child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: Colors.white))
+                                    : Text(
+                                        "Send Recovery Code",
+                                        style: TextStyle(
+                                            color: MyTheme.isDark(context)
+                                                ? const Color(0xFF1A1400)
+                                                : Colors.white,
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w700),
+                                      ),
+                                onPressed: _isSending ? null : () {
                                   onPressSendCode();
                                 },
                               ),

@@ -8,8 +8,10 @@ import 'package:afriomarkets_cust_app/helpers/shared_value_helper.dart';
 import 'package:afriomarkets_cust_app/helpers/shimmer_helper.dart';
 import 'package:afriomarkets_cust_app/custom/toast_component.dart';
 import 'package:afriomarkets_cust_app/helpers/path_helper.dart';
+import 'package:afriomarkets_cust_app/helpers/price_helper.dart';
 import 'package:afriomarkets_cust_app/services/medusa_cart_service.dart';
 import 'package:afriomarkets_cust_app/l10n/app_localizations.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 
 class Cart extends StatefulWidget {
   Cart({Key? key, this.has_bottomnav = false}) : super(key: key);
@@ -51,25 +53,26 @@ class _CartState extends State<Cart> {
   }
 
   void _recalcTotal() {
-    double total = 0;
-    String sym = '';
+    int totalMinor = 0;
+    String currency = 'NGN';
     for (final shop in _shopList) {
       for (final item in shop.items) {
-        total += item.price * item.quantity;
-        sym = item.currencySymbol;
+        totalMinor += item.lineTotalMinor;
+        currency = item.currencyCode;
       }
     }
-    _cartTotalString = total > 0 ? '$sym${total.toStringAsFixed(2)}' : '—';
+    _cartTotalString =
+        totalMinor > 0 ? PriceHelper.formatPrice(totalMinor, currency) : '—';
   }
 
   String _shopPartialTotal(MedusaCartShop shop) {
-    double t = 0;
-    String sym = '';
+    int totalMinor = 0;
+    String currency = 'NGN';
     for (final item in shop.items) {
-      t += item.price * item.quantity;
-      sym = item.currencySymbol;
+      totalMinor += item.lineTotalMinor;
+      currency = item.currencyCode;
     }
-    return t > 0 ? '$sym${t.toStringAsFixed(2)}' : '';
+    return totalMinor > 0 ? PriceHelper.formatPrice(totalMinor, currency) : '';
   }
 
   void _increaseQty(int si, int ii) async {
@@ -325,77 +328,144 @@ class _CartState extends State<Cart> {
   }
 
   Widget _buildCartItemCard(MedusaCartItem item, int si, int ii) {
-    return Card(
-      color: MyTheme.surface(context),
-      shape: RoundedRectangleBorder(
-        side: BorderSide(color: MyTheme.border(context), width: 1),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      elevation: 0,
+    final primary = MyTheme.primary(context);
+    final isDark = MyTheme.isDark(context);
+
+    return Container(
+      decoration: MyTheme.cardDecoration(context, radius: 14.0),
+      padding: const EdgeInsets.all(10),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Container(
-            width: 90,
-            height: 90,
-            padding: const EdgeInsets.all(12),
-            child: FadeInImage.assetNetwork(
-              placeholder: 'assets/placeholder.png',
-              image: PathHelper.getImageUrlSafe(item.thumbnailImage),
-              fit: BoxFit.cover,
+          // 1. Thumbnail
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: Container(
+              width: 80,
+              height: 80,
+              color: MyTheme.border(context).withOpacity(0.2),
+              child: CachedNetworkImage(
+                imageUrl: PathHelper.getImageUrlSafe(item.thumbnailImage),
+                fit: BoxFit.cover,
+                placeholder: (c, u) => ShimmerHelper().buildBasicShimmer(radius: 0),
+                errorWidget: (c, u, e) => Icon(
+                  Icons.image_not_supported_outlined,
+                  color: MyTheme.secondaryText(context).withOpacity(0.4),
+                  size: 24,
+                ),
+              ),
             ),
           ),
+          const SizedBox(width: 12),
+
+          // 2. Info (Title & Price)
           Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(item.productName,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: MyTheme.primaryText(context), fontSize: 13.5, fontWeight: FontWeight.w500)),
-                  const SizedBox(height: 6),
-                  Text(
-                    '${item.currencySymbol}${(item.price * item.quantity).toStringAsFixed(2)}',
-                    style: TextStyle(
-                        color: MyTheme.primary(context), fontWeight: FontWeight.w700, fontSize: 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  item.productName,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: MyTheme.primaryText(context),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    height: 1.25,
                   ),
-                ],
-              ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  item.formattedLineTotal,
+                  style: TextStyle(
+                    color: primary,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14.5,
+                  ),
+                ),
+              ],
             ),
           ),
+
+          // 3. Modern Capsule Stepper & Delete Button
           Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              _qtyButton(Icons.add, () => _increaseQty(si, ii)),
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Text('${item.quantity}',
-                    style: TextStyle(color: MyTheme.primaryText(context), fontSize: 16, fontWeight: FontWeight.bold)),
+              // Delete Button
+              GestureDetector(
+                onTap: () => _onPressDelete(item.id),
+                child: Container(
+                  padding: const EdgeInsets.all(4),
+                  margin: const EdgeInsets.only(bottom: 8),
+                  decoration: BoxDecoration(
+                    color: MyTheme.market_red.withOpacity(0.08),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.close_rounded,
+                    color: MyTheme.market_red.withOpacity(0.8),
+                    size: 14,
+                  ),
+                ),
               ),
-              _qtyButton(Icons.remove, () => _decreaseQty(si, ii)),
+
+              // Modern Capsule Stepper
+              Container(
+                decoration: BoxDecoration(
+                  color: isDark ? MyTheme.darkCardElevated : MyTheme.lightBg,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: MyTheme.border(context).withOpacity(0.8),
+                    width: 1,
+                  ),
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _stepperButton(Icons.remove, () => _decreaseQty(si, ii)),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: Text(
+                        '${item.quantity}',
+                        style: TextStyle(
+                          color: MyTheme.primaryText(context),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    _stepperButton(Icons.add, () => _increaseQty(si, ii)),
+                  ],
+                ),
+              ),
             ],
-          ),
-          IconButton(
-            icon: Icon(Icons.delete_outline, color: MyTheme.market_red.withOpacity(0.7)),
-            onPressed: () => _onPressDelete(item.id),
           ),
         ],
       ),
     );
   }
 
-  Widget _qtyButton(IconData icon, VoidCallback onTap) {
-    return SizedBox(
-      width: 28,
-      height: 28,
-      child: TextButton(
-        style: TextButton.styleFrom(
-          padding: EdgeInsets.zero,
-          shape: CircleBorder(side: BorderSide(color: MyTheme.border(context))),
-          backgroundColor: MyTheme.isDark(context) ? MyTheme.darkCardElevated : Colors.white,
+  Widget _stepperButton(IconData icon, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 22,
+        height: 22,
+        decoration: BoxDecoration(
+          color: MyTheme.surface(context),
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.06),
+              blurRadius: 2,
+              offset: const Offset(0, 1),
+            ),
+          ],
         ),
-        onPressed: onTap,
-        child: Icon(icon, size: 16, color: MyTheme.primary(context)),
+        child: Icon(icon, size: 12, color: MyTheme.primary(context)),
       ),
     );
   }
@@ -405,60 +475,71 @@ class _CartState extends State<Cart> {
     return Container(
       decoration: BoxDecoration(
         color: isDark ? MyTheme.darkCard : Colors.white,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 10,
-            offset: const Offset(0, -5),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        border: Border(
+          top: BorderSide(
+            color: MyTheme.border(context).withOpacity(isDark ? 0.4 : 0.7),
+            width: 1,
           ),
-        ],
+        ),
+        boxShadow: MyTheme.floatingShadow(context),
       ),
       padding: EdgeInsets.only(
-        left: 16,
-        right: 16,
-        top: 16,
-        bottom: widget.has_bottomnav ? 20 : 16,
+        left: 18,
+        right: 18,
+        top: 14,
+        bottom: widget.has_bottomnav ? 80 : 16,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            height: 48,
-            width: double.infinity,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(10),
-              color: MyTheme.isDark(context) ? MyTheme.darkCardElevated : MyTheme.lightBg,
-              border: Border.all(color: MyTheme.border(context)),
-            ),
-            child: Row(
-              children: [
-                const SizedBox(width: 16),
-                Text(AppLocalizations.of(context)!.cart_screen_total_amount,
-                    style: TextStyle(color: MyTheme.secondaryText(context), fontSize: 14, fontWeight: FontWeight.w600)),
-                const Spacer(),
-                Text(_cartTotalString,
-                    style: TextStyle(
-                        color: MyTheme.primary(context), fontWeight: FontWeight.w800, fontSize: 16)),
-                const SizedBox(width: 16),
-              ],
-            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                AppLocalizations.of(context)!.cart_screen_total_amount,
+                style: TextStyle(
+                  color: MyTheme.secondaryText(context),
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              Text(
+                _cartTotalString,
+                style: TextStyle(
+                  color: MyTheme.primary(context),
+                  fontWeight: FontWeight.w900,
+                  fontSize: 18,
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
-            height: 48,
-            child: ElevatedButton.icon(
+            height: 50,
+            child: ElevatedButton(
               style: ElevatedButton.styleFrom(
                 backgroundColor: MyTheme.primary(context),
-                foregroundColor: MyTheme.isDark(context) ? const Color(0xFF1A1400) : Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                foregroundColor: isDark ? const Color(0xFF1A1400) : Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                 elevation: 0,
               ),
               onPressed: _proceedToCheckout,
-              icon: const Icon(Icons.chevron_right),
-              label: Text(
-                AppLocalizations.of(context)!.cart_screen_proceed_to_shipping.toUpperCase(),
-                style: const TextStyle(fontWeight: FontWeight.w800, letterSpacing: 0.5),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    AppLocalizations.of(context)!.cart_screen_proceed_to_shipping.toUpperCase(),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  const Icon(Icons.arrow_forward_rounded, size: 16),
+                ],
               ),
             ),
           ),

@@ -3,6 +3,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:afriomarkets_cust_app/screens/order_details.dart';
+import 'package:afriomarkets_cust_app/screens/order_list.dart';
 import 'package:afriomarkets_cust_app/screens/login.dart';
 import 'package:afriomarkets_cust_app/helpers/shared_value_helper.dart';
 import 'package:afriomarkets_cust_app/repositories/profile_repository.dart';
@@ -79,10 +80,13 @@ class PushNotificationService {
               // print(message);
               Navigator.of(context).pop();
               if (message.data['item_type'] == 'order') {
+                final rawId = message.data['item_type_id']?.toString() ?? '';
+                final parsedId = int.tryParse(rawId);
                 OneContext().push(MaterialPageRoute(builder: (_) {
-                  return OrderDetails(
-                      id: int.parse(message.data['item_type_id']),
-                      from_notification: true);
+                  if (parsedId != null) {
+                    return OrderDetails(id: parsedId, from_notification: true);
+                  }
+                  return OrderList(from_checkout: false);
                 }));
               }
             },
@@ -118,10 +122,13 @@ class PushNotificationService {
       return;
     }
     if (message.data['item_type'] == 'order') {
+      final rawId = message.data['item_type_id']?.toString() ?? '';
+      final parsedId = int.tryParse(rawId);
       OneContext().push(MaterialPageRoute(builder: (_) {
-        return OrderDetails(
-            id: int.parse(message.data['item_type_id']),
-            from_notification: true);
+        if (parsedId != null) {
+          return OrderDetails(id: parsedId, from_notification: true);
+        }
+        return OrderList(from_checkout: false);
       }));
     } // If there's no view it'll just open the app on the first view    }
   }

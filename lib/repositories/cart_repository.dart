@@ -17,24 +17,32 @@ class CartRepository {
     final lineItems = (cart['items'] as List? ?? []);
     if (lineItems.isEmpty) return [];
 
-    final currency = RegionService.currencyCodeSync.toUpperCase();
+    final currency = (cart['region']?['currency_code'] as String? ??
+            RegionService.currencyCodeSync)
+        .toUpperCase();
 
     // Group by vendor / store_name — fall back to collection title or "Afriomarkets"
     final Map<String, MedusaCartShop> shopMap = {};
     for (final item in lineItems) {
       final variant = item['variant'] as Map<String, dynamic>? ?? {};
       final product = variant['product'] as Map<String, dynamic>? ?? {};
-      final shopName = product['collection']?['title']?.toString() ?? 'Afriomarkets';
+      final shopName =
+          product['collection']?['title']?.toString() ?? 'Afriomarkets';
 
-      double unitPrice = ((item['unit_price'] as int?) ?? 0) / 100;
+      final int unitPriceMinor = (item['unit_price'] as num?)?.toInt() ?? 0;
+      final double unitPrice = PriceHelper.toMajorUnit(unitPriceMinor, currency);
 
       final cartItem = MedusaCartItem(
         id: item['id'].toString(),
         variantId: variant['id']?.toString() ?? '',
-        productName: product['title']?.toString() ?? item['title']?.toString() ?? '',
-        thumbnailImage: item['thumbnail']?.toString() ?? product['thumbnail']?.toString() ?? '',
+        productName:
+            product['title']?.toString() ?? item['title']?.toString() ?? '',
+        thumbnailImage: item['thumbnail']?.toString() ??
+            product['thumbnail']?.toString() ??
+            '',
         unitPrice: unitPrice,
-        quantity: (item['quantity'] as int?) ?? 1,
+        unitPriceMinor: unitPriceMinor,
+        quantity: (item['quantity'] as num?)?.toInt() ?? 1,
         upperLimit: 99,
         lowerLimit: 1,
         currencySymbol: PriceHelper.getSymbol(currency),
@@ -95,6 +103,7 @@ class MedusaCartItem {
   final String productName;
   final String thumbnailImage;
   double unitPrice;
+  final int unitPriceMinor;
   int quantity;
   final int upperLimit;
   final int lowerLimit;
@@ -107,12 +116,19 @@ class MedusaCartItem {
     required this.productName,
     required this.thumbnailImage,
     required this.unitPrice,
+    this.unitPriceMinor = 0,
     required this.quantity,
     required this.upperLimit,
     required this.lowerLimit,
     required this.currencySymbol,
     required this.currencyCode,
   });
+
+  int get lineTotalMinor => unitPriceMinor * quantity;
+  String get formattedLineTotal =>
+      PriceHelper.formatPrice(lineTotalMinor, currencyCode);
+  String get formattedUnitPrice =>
+      PriceHelper.formatPrice(unitPriceMinor, currencyCode);
 
   String get product_name => productName;
   String get product_thumbnail_image => thumbnailImage;

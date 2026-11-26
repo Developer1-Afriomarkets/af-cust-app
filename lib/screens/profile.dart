@@ -3,6 +3,7 @@ import 'package:afriomarkets_cust_app/my_theme.dart';
 import 'package:afriomarkets_cust_app/ui_sections/animated_sidebar.dart';
 import 'package:afriomarkets_cust_app/helpers/shared_value_helper.dart';
 import 'package:afriomarkets_cust_app/helpers/path_helper.dart';
+import 'package:afriomarkets_cust_app/screens/cart.dart';
 import 'package:afriomarkets_cust_app/screens/wallet.dart';
 import 'package:afriomarkets_cust_app/screens/profile_edit.dart';
 import 'package:afriomarkets_cust_app/screens/address.dart';
@@ -11,6 +12,8 @@ import 'package:afriomarkets_cust_app/screens/club_point.dart';
 import 'package:afriomarkets_cust_app/screens/refund_request.dart';
 import 'package:afriomarkets_cust_app/screens/region_picker.dart';
 import 'package:afriomarkets_cust_app/repositories/profile_repository.dart';
+import 'package:afriomarkets_cust_app/repositories/order_repository.dart';
+import 'package:afriomarkets_cust_app/services/medusa_cart_service.dart';
 import 'package:afriomarkets_cust_app/screens/wishlist.dart';
 import 'package:afriomarkets_cust_app/screens/messenger_list.dart';
 import 'package:afriomarkets_cust_app/screens/change_language.dart';
@@ -72,12 +75,31 @@ class _ProfileState extends State<Profile> {
   }
 
   fetchCounters() async {
-    var profileCountersResponse =
-        await ProfileRepository().getProfileCountersResponse();
+    int cartCount = 0;
+    int wishlistCount = 0;
+    int orderCount = 0;
 
-    _cartCounter = profileCountersResponse.cart_item_count ?? 0;
-    _wishlistCounter = profileCountersResponse.wishlist_item_count ?? 0;
-    _orderCounter = profileCountersResponse.order_count ?? 0;
+    try {
+      cartCount = await MedusaCartService.getCartItemCount();
+    } catch (_) {}
+
+    try {
+      wishlistCount = local_wishlist_ids.$
+          .split(',')
+          .where((e) => e.trim().isNotEmpty)
+          .length;
+    } catch (_) {}
+
+    if (is_logged_in.$ == true) {
+      try {
+        final ordersRes = await OrderRepository().getOrderList(page: 1);
+        orderCount = ordersRes.meta?.total ?? ordersRes.orders.length;
+      } catch (_) {}
+    }
+
+    _cartCounter = cartCount;
+    _wishlistCounter = wishlistCount;
+    _orderCounter = orderCount;
 
     _cartCounterString =
         counterText(_cartCounter.toString(), default_length: 2);
@@ -86,7 +108,7 @@ class _ProfileState extends State<Profile> {
     _orderCounterString =
         counterText(_orderCounter.toString(), default_length: 2);
 
-    setState(() {});
+    if (mounted) setState(() {});
   }
 
   String counterText(String txt, {default_length = 3}) {
@@ -531,41 +553,53 @@ class _ProfileState extends State<Profile> {
 
   Widget _buildProfileCard(BuildContext context, {required VoidCallback onTap, required IconData icon, required Color iconBgColor, required String title, required String subtitle}) {
     return Container(
-      decoration: BoxDecoration(
-        color: MyTheme.surface(context),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: MyTheme.border(context)),
-        boxShadow: [
-          BoxShadow(
-            color: Theme.of(context).shadowColor,
-            blurRadius: 10, offset: const Offset(0, 4),
-          ),
-        ],
-      ),
+      decoration: MyTheme.cardDecoration(context, radius: 16.0),
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(16),
         child: Padding(
-          padding: const EdgeInsets.all(16.0),
+          padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 14.0),
           child: Row(
             children: [
               Container(
-                  height: 36, width: 36,
-                  decoration: BoxDecoration(
-                      color: iconBgColor.withOpacity(0.15), shape: BoxShape.circle,
-                      border: Border.all(color: iconBgColor.withOpacity(0.3))),
-                  child: Icon(icon, color: iconBgColor, size: 18)),
+                height: 38,
+                width: 38,
+                decoration: BoxDecoration(
+                  color: iconBgColor.withOpacity(0.12),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: iconBgColor.withOpacity(0.25), width: 1),
+                ),
+                child: Icon(icon, color: iconBgColor, size: 19),
+              ),
               const SizedBox(width: 16),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: TextStyle(color: MyTheme.primaryText(context), fontSize: 14, fontWeight: FontWeight.w600)),
-                    Text(subtitle, style: TextStyle(color: MyTheme.secondaryText(context), fontSize: 11)),
+                    Text(
+                      title,
+                      style: TextStyle(
+                        color: MyTheme.primaryText(context),
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        color: MyTheme.secondaryText(context),
+                        fontSize: 11.5,
+                      ),
+                    ),
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right, color: MyTheme.secondaryText(context), size: 18),
+              Icon(
+                Icons.arrow_forward_ios_rounded,
+                color: MyTheme.secondaryText(context).withOpacity(0.6),
+                size: 13,
+              ),
             ],
           ),
         ),
@@ -646,79 +680,106 @@ class _ProfileState extends State<Profile> {
   }
 
   buildCountersRow() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-      children: [
-        Column(
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16.0),
+      child: Row(
+        children: [
+          // 1. In Cart
+          Expanded(
+            child: _buildMetricCard(
+              title: AppLocalizations.of(context)!.profile_screen_in_your_cart,
+              count: _cartCounterString,
+              icon: Icons.shopping_bag_outlined,
+              iconColor: MyTheme.primary(context),
+              onTap: () {
+                Navigator.of(context, rootNavigator: true).push(
+                  MaterialPageRoute(builder: (_) => Cart(has_bottomnav: false)),
+                );
+              },
+            ),
+          ),
+          const SizedBox(width: 10),
+          // 2. In Wishlist
+          Expanded(
+            child: _buildMetricCard(
+              title: AppLocalizations.of(context)!.profile_screen_in_wishlist,
+              count: _wishlistCounterString,
+              icon: Icons.favorite_outline_rounded,
+              iconColor: MyTheme.market_red,
+              onTap: () {
+                Navigator.of(context, rootNavigator: true).push(
+                  MaterialPageRoute(builder: (_) => Wishlist()),
+                );
+              },
+            ),
+          ),
+          const SizedBox(width: 10),
+          // 3. In Ordered
+          Expanded(
+            child: _buildMetricCard(
+              title: AppLocalizations.of(context)!.profile_screen_in_ordered,
+              count: _orderCounterString,
+              icon: Icons.local_shipping_outlined,
+              iconColor: MyTheme.golden,
+              onTap: () {
+                Navigator.of(context, rootNavigator: true).push(
+                  MaterialPageRoute(builder: (_) => OrderList()),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMetricCard({
+    required String title,
+    required String count,
+    required IconData icon,
+    required Color iconColor,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+        decoration: MyTheme.cardDecoration(context, radius: 14.0),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Padding(
-              padding: const EdgeInsets.only(top: 8.0),
-              child: Text(
-                _cartCounterString,
-                style: TextStyle(
-                    fontSize: 18,
-                    color: MyTheme.primaryText(context),
-                    fontWeight: FontWeight.w700),
+            Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: iconColor.withOpacity(0.12),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 16, color: iconColor),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              count,
+              style: TextStyle(
+                fontSize: 18,
+                color: MyTheme.primaryText(context),
+                fontWeight: FontWeight.w800,
               ),
             ),
-            Padding(
-                padding: const EdgeInsets.only(top: 4.0),
-                child: Text(
-                  AppLocalizations.of(context)!.profile_screen_in_your_cart,
-                  style: TextStyle(
-                    color: MyTheme.secondaryText(context),
-                    fontSize: 12,
-                  ),
-                )),
+            const SizedBox(height: 3),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: MyTheme.secondaryText(context),
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ],
         ),
-        Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(top: 8.0),
-              child: Text(
-                _wishlistCounterString,
-                style: TextStyle(
-                    fontSize: 18,
-                    color: MyTheme.primaryText(context),
-                    fontWeight: FontWeight.w700),
-              ),
-            ),
-            Padding(
-                padding: const EdgeInsets.only(top: 4.0),
-                child: Text(
-                  AppLocalizations.of(context)!.profile_screen_in_wishlist,
-                  style: TextStyle(
-                    color: MyTheme.secondaryText(context),
-                    fontSize: 12,
-                  ),
-                )),
-          ],
-        ),
-        Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(top: 8.0),
-              child: Text(
-                _orderCounterString,
-                style: TextStyle(
-                    fontSize: 18,
-                    color: MyTheme.primaryText(context),
-                    fontWeight: FontWeight.w700),
-              ),
-            ),
-            Padding(
-                padding: const EdgeInsets.only(top: 4.0),
-                child: Text(
-                  AppLocalizations.of(context)!.profile_screen_in_ordered,
-                  style: TextStyle(
-                    color: MyTheme.secondaryText(context),
-                    fontSize: 12,
-                  ),
-                )),
-          ],
-        )
-      ],
+      ),
     );
   }
 

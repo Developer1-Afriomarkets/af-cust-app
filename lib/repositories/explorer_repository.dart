@@ -188,30 +188,82 @@ class ExplorerRepository {
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
-  //  CONTEXTUAL DATA MOCKS (PHASE 7 API ARCHITECTURE)
+  //  LIVE CONTEXTUAL ANALYTICS & HIGHLIGHTS (POSTGRES / SUPABASE)
   // ═══════════════════════════════════════════════════════════════════════════
 
-  /// Fetch localized demographics and vendor statistics for the current scope.
+  /// Fetch real demographics and vendor statistics from Supabase for the active scope.
   Future<Map<String, String>> getContextStats(ExplorerContext context) async {
-    if (context.isAtStoreLevel) {
-       return {
-         "Years Active": "3+",
-         "Products": "142",
-         "Rating": "4.8/5.0",
-         "Avg. Dispatch": "< 2 hrs",
-       };
+    if (context.isAtStoreLevel && context.selectedStore?.id != null) {
+      try {
+        final storeId = context.selectedStore!.id.toString();
+        final storeRow = await _supabase
+            .from('store')
+            .select('created_at, metadata')
+            .eq('id', storeId)
+            .maybeSingle();
+        final prodRows = await _supabase
+            .from('product')
+            .select('id')
+            .eq('store_id', storeId)
+            .eq('status', 'published');
+        final count = (prodRows is List) ? prodRows.length : 0;
+        final meta = (storeRow is Map && storeRow['metadata'] is Map)
+            ? Map<String, dynamic>.from(storeRow['metadata'] as Map)
+            : <String, dynamic>{};
+        final createdAtStr = storeRow?['created_at']?.toString();
+        final sinceYear = (createdAtStr != null && createdAtStr.length >= 4)
+            ? createdAtStr.substring(0, 4)
+            : null;
+        final stateName = meta['state'] is Map
+            ? (meta['state']['name'] ?? '').toString()
+            : (meta['state'] ?? '').toString();
+        final marketName = meta['market'] is Map
+            ? (meta['market']['market_name'] ?? meta['market']['name'] ?? '').toString()
+            : (meta['market'] ?? '').toString();
+        return {
+          'Live Products': '$count',
+          if (sinceYear != null) 'Merchant Since': sinceYear,
+          if (marketName.isNotEmpty) 'Market': marketName,
+          if (stateName.isNotEmpty) 'State': stateName,
+        };
+      } catch (e) {
+        debugPrint('[ExplorerRepository] live store stats error: $e');
+        return {};
+      }
     } else if (context.isAtMarketLevel) {
-       return context.selectedMarket?.stats?.map((k, v) => MapEntry(k.toString(), v.toString())) ?? {};
+      final existing = context.selectedMarket?.stats
+              ?.map((k, v) => MapEntry(k.toString(), v.toString())) ??
+          {};
+      if (existing.isNotEmpty) return existing;
+      try {
+        final stalls = await getStoresByMarket(context.selectedMarket!.id);
+        return {'Active Stalls': '${stalls.length}'};
+      } catch (_) {
+        return {};
+      }
     } else if (context.isAtStateLevel) {
-       return context.selectedState?.stats?.map((k, v) => MapEntry(k.toString(), v.toString())) ?? {};
+      final existing = context.selectedState?.stats
+              ?.map((k, v) => MapEntry(k.toString(), v.toString())) ??
+          {};
+      if (existing.isNotEmpty) return existing;
+      try {
+        final mkts = await getMarketsByState(context.selectedState!.id);
+        return {'Registered Markets': '${mkts.length}'};
+      } catch (_) {
+        return {};
+      }
     } else {
-       try {
-         final res = await _supabase.from('global_content').select('stats').maybeSingle();
-         if (res != null && res['stats'] != null) {
-           return Map<String, dynamic>.from(res['stats']).map((k, v) => MapEntry(k.toString(), v.toString()));
-         }
-       } catch (_) {}
-       return {};
+      try {
+        final res = await _supabase
+            .from('global_content')
+            .select('stats')
+            .maybeSingle();
+        if (res != null && res['stats'] != null) {
+          return Map<String, dynamic>.from(res['stats'])
+              .map((k, v) => MapEntry(k.toString(), v.toString()));
+        }
+      } catch (_) {}
+      return {};
     }
   }
 
@@ -236,14 +288,27 @@ class ExplorerRepository {
     }
   }
 
-  /// Fetch Economic/Cultural highlights for the active state/market.
+  /// Fetch Economic/Cultural highlights for the active state/market/store from Supabase.
   Future<List<Map<String, String>>> getContextHighlights(ExplorerContext context) async {
-    if (context.isAtStoreLevel) {
-       return [
-         {"title": "Artisan Craftsmanship", "desc": "Sourced from 100% sustainable local materials.", "icon": "eco", "color": "0xFF34A853"},
-         {"title": "Fast Fulfillment", "desc": "Most orders processed and dispatched within 2 hours.", "icon": "local_shipping", "color": "0xFFFBBC05"},
-         {"title": "Verified Quality", "desc": "Top rated by 500+ buyers in the network.", "icon": "verified", "color": "0xFF4285F4"},
-       ];
+    if (context.isAtStoreLevel && context.selectedStore?.id != null) {
+      try {
+        final storeRow = await _supabase
+            .from('store')
+            .select('metadata')
+            .eq('id', context.selectedStore!.id.toString())
+            .maybeSingle();
+        final meta = (storeRow is Map && storeRow['metadata'] is Map)
+            ? Map<String, dynamic>.from(storeRow['metadata'] as Map)
+            : <String, dynamic>{};
+        final rawHighlights = meta['highlights'];
+        if (rawHighlights is List) {
+          return rawHighlights
+              .whereType<Map>()
+              .map((e) => e.map((k, v) => MapEntry(k.toString(), v.toString())))
+              .toList();
+        }
+      } catch (_) {}
+      return [];
     } else if (context.isAtMarketLevel) {
        return context.selectedMarket?.highlights?.map((e) => e.map((k, v) => MapEntry(k.toString(), v.toString()))).toList() ?? [];
     } else if (context.isAtStateLevel) {

@@ -20,6 +20,7 @@ class AppConfig {
 
   // TODO: Replace with your Medusa storefront URL
   static const DOMAIN_PATH = "eke.afriomarkets.com";
+  // static const String DOMAIN_PATH = "localhost:9000";
 
   // Legacy API paths (to be replaced by Medusa SDK calls)
   static const String API_V1_ENDPATH = "store";
@@ -45,4 +46,5 @@ class AppConfig {
   // Medusa Configuration
   // ═══════════════════════════════════════════════════════════════════════════
   static const String MEDUSA_BASE_URL = "https://eke.afriomarkets.com";
+  // static const String MEDUSA_BASE_URL = "http://localhost:9000";
 }

@@ -1,7 +1,7 @@
 import 'package:afriomarkets_cust_app/my_theme.dart';
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:afriomarkets_cust_app/data_model/market_model.dart';
-import 'dart:math';
 
 class MarketSquareCard extends StatelessWidget {
   final MarketModel market;
@@ -22,28 +22,27 @@ class MarketSquareCard extends StatelessWidget {
       MyTheme.accent_brown,
     ];
     final color = earthyColors[market.marketName.length % earthyColors.length];
-    final surfaceColor = MyTheme.surface(context);
 
     return GestureDetector(
       onTap: onTap,
       child: Container(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(12.0),
-          color: surfaceColor,
+          borderRadius: BorderRadius.circular(16.0),
+          color: MyTheme.surface(context),
           border: Border.all(
-            color: color.withOpacity(isDark ? 0.4 : 0.2),
+            color: color.withOpacity(isDark ? 0.35 : 0.2),
             width: 1.0,
           ),
           boxShadow: [
             BoxShadow(
-              color: color.withOpacity(isDark ? 0.15 : 0.05),
-              blurRadius: 12,
+              color: color.withOpacity(isDark ? 0.18 : 0.06),
+              blurRadius: 14,
               offset: const Offset(0, 6),
             ),
           ],
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(12.0),
+          borderRadius: BorderRadius.circular(16.0),
           child: Stack(
             children: [
               // Decorative background gradient
@@ -101,12 +100,12 @@ class MarketSquareCard extends StatelessWidget {
                         children: [
                           Text(
                             market.marketName,
-                            style: TextStyle(
+                            style: GoogleFonts.comfortaa(
                               color: MyTheme.primaryText(context),
-                              fontSize: 14,
+                              fontSize: 13,
                               fontWeight: FontWeight.w800,
-                              letterSpacing: -0.3,
-                              height: 1.2,
+                              letterSpacing: -0.2,
+                              height: 1.25,
                             ),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
@@ -122,7 +121,7 @@ class MarketSquareCard extends StatelessWidget {
                           style: TextStyle(
                             color: color,
                             fontSize: 11,
-                            fontWeight: FontWeight.bold,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
                         const SizedBox(width: 4),

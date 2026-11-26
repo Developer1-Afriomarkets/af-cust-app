@@ -12,6 +12,7 @@ import 'package:afriomarkets_cust_app/screens/refund_request.dart';
 import 'dart:async';
 import 'package:afriomarkets_cust_app/screens/checkout.dart';
 import 'package:afriomarkets_cust_app/helpers/shared_value_helper.dart';
+import 'package:afriomarkets_cust_app/services/supabase_service.dart';
 import 'package:afriomarkets_cust_app/l10n/app_localizations.dart';
 
 class OrderDetails extends StatefulWidget {
@@ -42,6 +43,7 @@ class _OrderDetailsState extends State<OrderDetails> {
   var _orderDetails = null;
   List<dynamic> _orderedItemList = [];
   bool _orderItemsInit = false;
+  Map<String, dynamic>? _liveDelivery;
 
   @override
   void initState() {
@@ -70,13 +72,48 @@ class _OrderDetailsState extends State<OrderDetails> {
     if (orderDetailsResponse.detailed_orders.length > 0) {
       _orderDetails = orderDetailsResponse.detailed_orders[0];
       setStepIndex(_orderDetails.delivery_status);
+      _fetchLiveDeliveryTracking();
     }
 
-    setState(() {});
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _fetchLiveDeliveryTracking() async {
+    try {
+      final medusaOrderId = OrderRepository.getMedusaOrderId(widget.id);
+      if (medusaOrderId == null || medusaOrderId.isEmpty) return;
+      final rows = await SupabaseService.client
+          .from('deliveries')
+          .select('*')
+          .order('created_at', ascending: false)
+          .limit(30);
+      for (final raw in rows) {
+        if (raw is! Map) continue;
+        final row = Map<String, dynamic>.from(raw);
+        final oids = row['order_ids']?.toString() ?? '';
+        if (oids.contains(medusaOrderId)) {
+          if (mounted) {
+            setState(() {
+              _liveDelivery = row;
+              final delStatus = (row['status'] ?? '').toString().toLowerCase();
+              if (delStatus == 'delivered' || delStatus == 'completed') {
+                setStepIndex('delivered');
+              } else if (delStatus == 'processing' || delStatus == 'in_transit' || delStatus == 'out_for_delivery') {
+                setStepIndex('on_delivery');
+              }
+            });
+          }
+          break;
+        }
+      }
+    } catch (_) {}
   }
 
   setStepIndex(key) {
     _stepIndex = _steps.indexOf(key);
+    if (_stepIndex < 0) {
+      _stepIndex = 0;
+    }
     setState(() {});
   }
 
@@ -407,6 +444,71 @@ class _OrderDetailsState extends State<OrderDetails> {
                           ? buildOrderDetailsTopCard()
                           : ShimmerHelper().buildBasicShimmer(height: 150.0),
                     ),
+                    if (_liveDelivery != null)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        child: Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: MyTheme.surface(context),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                                color: MyTheme.market_green.withOpacity(0.35)),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(Icons.local_shipping_rounded,
+                                      color: MyTheme.market_green, size: 18),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    'Live Logistics Tracking',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      color: MyTheme.primaryText(context),
+                                    ),
+                                  ),
+                                  const Spacer(),
+                                  Text(
+                                    (_liveDelivery!['status'] ?? 'IN TRANSIT')
+                                        .toString()
+                                        .toUpperCase(),
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w800,
+                                      color: MyTheme.market_green,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if ((_liveDelivery!['tracking_number'] ?? '')
+                                  .toString()
+                                  .isNotEmpty) ...[
+                                const SizedBox(height: 6),
+                                Text(
+                                  'Tracking #: ${_liveDelivery!['tracking_number']}',
+                                  style: TextStyle(
+                                      fontSize: 12,
+                                      color: MyTheme.secondaryText(context)),
+                                ),
+                              ],
+                              if ((_liveDelivery!['driver_name'] ?? '')
+                                  .toString()
+                                  .isNotEmpty) ...[
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Courier: ${_liveDelivery!['driver_name']}${(_liveDelivery!['driver_phone'] ?? '').toString().isNotEmpty ? ' • ${_liveDelivery!['driver_phone']}' : ''}',
+                                  style: TextStyle(
+                                      fontSize: 12,
+                                      color: MyTheme.secondaryText(context)),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
                   ])),
                   SliverList(
                       delegate: SliverChildListDelegate([
@@ -422,7 +524,7 @@ class _OrderDetailsState extends State<OrderDetails> {
                     ),
                     Padding(
                         padding: const EdgeInsets.all(16.0),
-                        child: _orderedItemList.length == 0 && _orderItemsInit
+                        child: _orderedItemList.length == 0 && !_orderItemsInit
                             ? ShimmerHelper().buildBasicShimmer(height: 100.0)
                             : (_orderedItemList.length > 0
                                 ? buildOrderdProductList()

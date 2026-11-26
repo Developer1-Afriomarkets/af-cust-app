@@ -8,6 +8,7 @@ import 'package:intl_phone_number_input/intl_phone_number_input.dart';
 import 'package:afriomarkets_cust_app/addon_config.dart';
 import 'package:afriomarkets_cust_app/screens/main.dart';
 import 'package:afriomarkets_cust_app/screens/login.dart';
+import 'package:afriomarkets_cust_app/screens/otp.dart';
 import 'package:afriomarkets_cust_app/custom/toast_component.dart';
 
 import 'package:afriomarkets_cust_app/services/medusa_auth_service.dart';
@@ -60,10 +61,11 @@ class _RegistrationState extends State<Registration> {
   }
 
   onPressSignUp() async {
-    var name = _nameController.text.toString();
-    var email = _emailController.text.toString();
-    var password = _passwordController.text.toString();
-    var password_confirm = _passwordConfirmController.text.toString();
+    var name = _nameController.text.trim();
+    var email = _emailController.text.trim();
+    var phoneInput = _phone.isNotEmpty ? _phone.trim() : _phoneNumberController.text.trim();
+    var password = _passwordController.text;
+    var password_confirm = _passwordConfirmController.text;
 
     if (name == "") {
       ToastComponent.showDialog(
@@ -75,7 +77,7 @@ class _RegistrationState extends State<Registration> {
           AppLocalizations.of(context)!.registration_screen_email_warning,
           context);
       return;
-    } else if (_register_by == 'phone' && _phone == "") {
+    } else if (_register_by == 'phone' && phoneInput == "") {
       ToastComponent.showDialog(
           AppLocalizations.of(context)!.registration_screen_phone_warning,
           context);
@@ -107,36 +109,42 @@ class _RegistrationState extends State<Registration> {
 
     setState(() => _isLoading = true);
 
-    // Split name into first + last for Medusa
-    final nameParts = name.trim().split(' ');
+    final nameParts = name.split(' ');
     final firstName = nameParts.first;
     final lastName = nameParts.length > 1 ? nameParts.sublist(1).join(' ') : '';
+    final resolvedEmail =
+        email.isNotEmpty ? email : '$phoneInput@phone.afriomarkets.com';
+    final otpPhone = phoneInput.isNotEmpty ? phoneInput : resolvedEmail;
 
-    final result = await MedusaAuthService.register(
-      firstName: firstName,
-      lastName: lastName,
-      email: _register_by == 'email' ? email : '$_phone@phone.afriomarkets.com',
-      password: password,
-      phone: _register_by == 'phone' ? _phone : null,
+    // Step 1: Dispatch live 6-digit Signup OTP via Medusa backend
+    final otpRes = await MedusaAuthService.sendSignupOtp(
+      phone: otpPhone,
+      email: resolvedEmail,
     );
 
     setState(() => _isLoading = false);
 
-    if (!result.success) {
-      ToastComponent.showDialog(
-          result.message ?? 'Registration failed', context);
-    } else {
-      // Sync Medusa customer into SharedValues so the whole app
-      // sees the user as logged in.
-      AuthHelper().setUserDataFromMedusa(result);
-
-      if (!mounted) return;
-      ToastComponent.showDialog('Account created successfully!', context);
-      Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (context) => Main()),
-        (route) => false,
-      );
+    if (!mounted) return;
+    if (!otpRes.success) {
+      ToastComponent.showDialog(otpRes.message, context);
+      return;
     }
+
+    ToastComponent.showDialog(otpRes.message, context);
+    Navigator.of(context, rootNavigator: true).push(
+      MaterialPageRoute(
+        builder: (context) => Otp(
+          verify_by: phoneInput.isNotEmpty ? 'phone' : 'email',
+          user_id: 0,
+          pendingFirstName: firstName,
+          pendingLastName: lastName,
+          pendingEmail: resolvedEmail,
+          pendingPhone: otpPhone,
+          pendingPassword: password,
+          maskedTarget: otpRes.maskedPhone ?? otpRes.maskedEmail ?? otpPhone,
+        ),
+      ),
+    );
   }
 
   @override
@@ -153,7 +161,7 @@ class _RegistrationState extends State<Registration> {
           elevation: 0,
           automaticallyImplyLeading: false,
           leading: IconButton(
-            icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 20),
+            icon: Icon(Icons.arrow_back_ios_new, color: MyTheme.primaryText(context), size: 20),
             onPressed: () {
               if (Navigator.of(context).canPop()) {
                 Navigator.of(context).pop();
@@ -188,7 +196,7 @@ class _RegistrationState extends State<Registration> {
                       height: 120,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: Colors.white.withOpacity(0.08),
+                        color: MyTheme.isDark(context) ? Colors.white.withOpacity(0.08) : Colors.white,
                         border: Border.all(color: MyTheme.golden.withOpacity(0.4), width: 2),
                         boxShadow: [
                           BoxShadow(
@@ -214,7 +222,7 @@ class _RegistrationState extends State<Registration> {
                         Text(
                           AppLocalizations.of(context)!.registration_screen_register_sign_up,
                           style: TextStyle(
-                              color: Colors.white,
+                              color: MyTheme.primaryText(context),
                               fontSize: 24,
                               letterSpacing: 1.2,
                               fontWeight: FontWeight.w900),
@@ -248,7 +256,7 @@ class _RegistrationState extends State<Registration> {
                         Padding(
                           padding: const EdgeInsets.only(bottom: 8.0),
                           child: Container(
-                            height: 36,
+                            height: 48,
                             child: TextField(
                               controller: _nameController,
                               autofocus: false,
@@ -281,7 +289,7 @@ class _RegistrationState extends State<Registration> {
                               crossAxisAlignment: CrossAxisAlignment.end,
                               children: [
                                 Container(
-                                  height: 36,
+                                  height: 48,
                                   child: TextField(
                                     controller: _emailController,
                                     autofocus: false,
@@ -322,7 +330,7 @@ class _RegistrationState extends State<Registration> {
                               crossAxisAlignment: CrossAxisAlignment.end,
                               children: [
                                 Container(
-                                  height: 36,
+                                  height: 48,
                                   child: CustomInternationalPhoneNumberInput(
                                     onInputChanged: (PhoneNumber number) {
                                       print(number.phoneNumber);

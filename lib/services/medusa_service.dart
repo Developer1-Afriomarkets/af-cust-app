@@ -9,21 +9,51 @@ import 'package:afriomarkets_cust_app/data_model/slider_response.dart';
 import 'package:afriomarkets_cust_app/data_model/variant_response.dart';
 import 'package:afriomarkets_cust_app/helpers/safe_api_helper.dart';
 import 'package:afriomarkets_cust_app/helpers/price_helper.dart';
+import 'package:afriomarkets_cust_app/helpers/shared_value_helper.dart';
 import 'package:afriomarkets_cust_app/services/region_service.dart';
 
 /// Central Medusa service — wraps the Medusa v1 storefront API and maps
 /// responses to the legacy data models used throughout the app.
 class MedusaService {
   static final String _baseUrl = AppConfig.MEDUSA_BASE_URL;
+  static const String _storefrontBaseUrl = 'https://www.afriomarkets.com';
 
   static Map<String, String> get _headers => {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
       };
 
-  // ─── Internal cache: stableId(int) → Medusa string product ID ───────────
-  // Populated whenever a product list is fetched.
+  // ─── Internal caches: stableId(int) → Medusa string IDs ─────────────────
   static final Map<int, String> _stableIdToMedusaId = {};
+  static final Map<int, String> _stableIdToStoreId = {};
+  static final Map<int, String> _stableIdToDefaultVariantId = {};
+  static final Map<int, String> _stableIdToCurrency = {};
+
+  /// Returns region/currency query parameters so Medusa calculates accurate
+  /// regional prices (`calculated_price` / `original_price`).
+  static Map<String, String> _pricingQueryParams() {
+    final regionId = current_region_id.$.isNotEmpty
+        ? current_region_id.$
+        : (RegionService.currentRegionSync?.id ?? '');
+    if (regionId.isNotEmpty && !regionId.startsWith('default_')) {
+      return {'region_id': regionId};
+    }
+    final cartId = medusa_cart_id.$;
+    if (cartId.isNotEmpty) {
+      return {'cart_id': cartId};
+    }
+    final currency = RegionService.currencyCodeSync.toLowerCase();
+    if (currency.isNotEmpty) {
+      return {'currency_code': currency};
+    }
+    return {};
+  }
+
+  static String? getCachedStoreId(int stableId) => _stableIdToStoreId[stableId];
+  static String? getCachedDefaultVariantId(int stableId) =>
+      _stableIdToDefaultVariantId[stableId];
+  static String getCachedCurrency(int stableId) =>
+      _stableIdToCurrency[stableId] ?? RegionService.currencyCodeSync;
 
   /// Throws a descriptive exception if [body] is an HTML response rather than JSON.
   /// This surfaces a clear error via safeApiCall instead of a cryptic FormatException.
@@ -100,26 +130,27 @@ class MedusaService {
         'limit': '$limit',
         'offset': '$offset',
         'expand': 'variants,variants.prices,images',
+        ..._pricingQueryParams(),
       };
-      
-      if (categoryId != null && categoryId.isNotEmpty) queryParams['category_id[]'] = categoryId;
+
+      if (categoryId != null && categoryId.isNotEmpty) {
+        queryParams['category_id[]'] = categoryId;
+      }
       if (q != null && q.isNotEmpty) queryParams['q'] = q;
 
-      // NOTE: Standard Medusa v1 /store/products does not natively support min_price/max_price filters 
-      // as top-level query parameters. They are removed to prevent 400 errors.
-      
-      var uri = Uri.parse('$_baseUrl/store/products').replace(queryParameters: queryParams);
-      
+      var uri = Uri.parse('$_baseUrl/store/products')
+          .replace(queryParameters: queryParams);
+
       // Handle multiple IDs and Brand IDs (collections) manually
       String url = uri.toString();
       if (ids != null && ids.isNotEmpty) {
         for (var id in ids) {
-          url += '&id[]=$id';
+          url += '&id[]=${Uri.encodeQueryComponent(id)}';
         }
       }
       if (brandIds != null && brandIds.isNotEmpty) {
         for (var bid in brandIds) {
-          url += '&collection_id[]=$bid';
+          url += '&collection_id[]=${Uri.encodeQueryComponent(bid)}';
         }
       }
       uri = Uri.parse(url);
@@ -128,19 +159,24 @@ class MedusaService {
       _assertJson(response);
       final body = jsonDecode(response.body) as Map<String, dynamic>;
       final List<dynamic> rawProducts = body['products'] ?? [];
-      final int total = body['count'] ?? rawProducts.length;
+      final int total = (body['count'] as num?)?.toInt() ?? rawProducts.length;
 
       final products = rawProducts.map((p) {
         final sid = _stableId(p['id']);
         _stableIdToMedusaId[sid] = p['id'].toString();
-        final price = _extractPrice(p);
+        final storeId = p['store_id']?.toString() ?? p['store']?['id']?.toString();
+        if (storeId != null && storeId.isNotEmpty) {
+          _stableIdToStoreId[sid] = storeId;
+        }
+        final priceInfo = _extractBestPriceInfo(p);
+        _stableIdToCurrency[sid] = priceInfo.currencyCode;
         return Product(
           id: sid,
           name: p['title'] ?? '',
           thumbnail_image: p['thumbnail'] ?? '',
-          main_price: price,
-          stroked_price: price, // Can add exact comparisons with Medusa's original_price vs calculated_price if available natively later
-          has_discount: false,
+          main_price: priceInfo.formattedCalculated,
+          stroked_price: priceInfo.formattedOriginal,
+          has_discount: priceInfo.hasDiscount,
           rating: 0,
           sales: 0,
           links: null,
@@ -175,6 +211,7 @@ class MedusaService {
       final uri = Uri.parse('$_baseUrl/store/products/$medusaProductId')
           .replace(queryParameters: {
         'expand': 'variants,variants.prices,images,tags,options,variants.options',
+        ..._pricingQueryParams(),
       });
       final response = await http.get(uri, headers: _headers);
       _assertJson(response);
@@ -194,8 +231,20 @@ class MedusaService {
       final sid = _stableId(p['id']);
       _stableIdToMedusaId[sid] = p['id'].toString();
 
-      final mainPriceStr = _extractPrice(p);
-      final calculablePrice = _extractRawAmount(p);
+      final storeIdStr =
+          p['store_id']?.toString() ?? p['store']?['id']?.toString() ?? '';
+      if (storeIdStr.isNotEmpty) {
+        _stableIdToStoreId[sid] = storeIdStr;
+      }
+
+      final priceInfo = _extractBestPriceInfo(p);
+      _stableIdToCurrency[sid] = priceInfo.currencyCode;
+      if (priceInfo.variantId != null && priceInfo.variantId!.isNotEmpty) {
+        _stableIdToDefaultVariantId[sid] = priceInfo.variantId!;
+      }
+
+      final mainPriceStr = priceInfo.formattedCalculated;
+      final calculablePrice = priceInfo.calculatedMinor.toDouble();
 
       // Map Medusa images → legacy Photo list
       final photos = <Photo>[];
@@ -277,26 +326,31 @@ class MedusaService {
         }
       }
 
+      final handle = p['handle']?.toString() ?? '';
+      final shareSlug = handle.isNotEmpty ? handle : medusaProductId;
+
       final detail = DetailedProduct(
         id: sid,
         name: p['title'] ?? '',
         added_by: 'admin',
         seller_id: 0,
-        shop_id: 0,
-        shop_name: p['collection']?['title'] ?? 'Afriomarkets',
+        shop_id: storeIdStr.isNotEmpty ? storeIdStr : 0,
+        shop_name: p['store']?['name'] ??
+            p['collection']?['title'] ??
+            'Afriomarkets',
         shop_logo: '',
         photos: photos,
         thumbnail_image: p['thumbnail'] ?? '',
         tags: tags,
         price_high_low: mainPriceStr,
         choice_options: choiceOptions,
-        colors: [], // Medusa rarely formats colors via explicit objects, strictly parsed via options array natively
+        colors: [],
 
-        has_discount: false,
-        stroked_price: mainPriceStr,
+        has_discount: priceInfo.hasDiscount,
+        stroked_price: priceInfo.formattedOriginal,
         main_price: mainPriceStr,
         calculable_price: calculablePrice,
-        currency_symbol: PriceHelper.getSymbol(RegionService.currencyCodeSync),
+        currency_symbol: PriceHelper.getSymbol(priceInfo.currencyCode),
         current_stock: stock,
         unit: '',
         rating: 0,
@@ -306,7 +360,7 @@ class MedusaService {
             ? p['description'] as String
             : 'No description available.',
         video_link: null,
-        link: '$_baseUrl/products/${p['handle'] ?? ''}',
+        link: '$_storefrontBaseUrl/products/$shareSlug',
         brand: null,
       );
 
@@ -339,8 +393,12 @@ class MedusaService {
     if (medusaId == null) return VariantResponse();
 
     return safeApiCall(() async {
-      final uri = Uri.parse('$_baseUrl/store/products/$medusaId')
-          .replace(queryParameters: {'expand': 'variants,variants.prices,variants.options,options'});
+      final uri = Uri.parse('$_baseUrl/store/products/$medusaId').replace(
+        queryParameters: {
+          'expand': 'variants,variants.prices,variants.options,options',
+          ..._pricingQueryParams(),
+        },
+      );
       final response = await http.get(uri, headers: _headers);
       _assertJson(response);
       if (response.statusCode != 200) return VariantResponse();
@@ -350,60 +408,53 @@ class MedusaService {
       if (p == null) return VariantResponse();
 
       final preferredCurrency = RegionService.currencyCodeSync.toLowerCase();
-      List variants = p['variants'] as List? ?? [];
+      final variants = p['variants'] as List? ?? [];
       Map<String, dynamic>? selectedVariant;
 
       if (selectedChoices != null && selectedChoices.isNotEmpty) {
-         final choicesList = selectedChoices.split(',').map((e)=>e.trim()).toList();
-         for(final variant in variants) {
-            final vOptions = variant['options'] as List? ?? [];
-            final vOptionValues = vOptions.map((v) => v['value'].toString().trim()).toList();
-            bool matchesAll = true;
-            for (final c in choicesList) {
-                if (!vOptionValues.contains(c)) {
-                    matchesAll = false; break;
-                }
-            }
-            if (matchesAll) {
-                selectedVariant = variant;
-                break;
-            }
-         }
+        final choicesList =
+            selectedChoices.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+        for (final variant in variants) {
+          final vOptions = variant['options'] as List? ?? [];
+          final vOptionValues =
+              vOptions.map((v) => v['value'].toString().trim()).toList();
+          if (choicesList.every((c) => vOptionValues.contains(c))) {
+            selectedVariant = variant as Map<String, dynamic>;
+            break;
+          }
+        }
       }
 
-      Map<String, dynamic>? chosenPrice;
+      // Use server-calculated price on the selected variant when available
       if (selectedVariant != null) {
-         final prices = selectedVariant['prices'] as List? ?? [];
-         for (final price in prices) {
-            if ((price['currency_code'] as String?)?.toLowerCase() == preferredCurrency) {
-                chosenPrice = price; break;
-            }
-         }
-      } else {
-         for (final variant in variants) {
-            final prices = variant['prices'] as List? ?? [];
-            for (final price in prices) {
-               if ((price['currency_code'] as String?)?.toLowerCase() == preferredCurrency) {
-                  if (chosenPrice == null || (price['amount'] as int) < (chosenPrice['amount'] as int)) {
-                       chosenPrice = price;
-                       selectedVariant = variant;
-                  }
-               }
-            }
-         }
-      }
-
-      if (chosenPrice != null) {
-          final amount = chosenPrice['amount'] as int? ?? 0;
-          final currency = (chosenPrice['currency_code'] as String?)?.toUpperCase() ?? 'NGN';
-          final stock = (selectedVariant?['inventory_quantity'] as int?) ?? 99;
+        final extracted = _extractVariantPrice(selectedVariant, preferredCurrency);
+        if (extracted != null) {
+          final stock = (selectedVariant['inventory_quantity'] as num?)?.toInt() ?? 99;
+          if (selectedVariant['id'] != null) {
+            _stableIdToDefaultVariantId[stableId] = selectedVariant['id'].toString();
+          }
+          _stableIdToCurrency[stableId] = extracted.currencyCode;
           return VariantResponse(
-            price: amount.toDouble(),
-            price_string: PriceHelper.formatPrice(amount, currency),
+            price: extracted.calculatedMinor.toDouble(),
+            price_string: extracted.formattedCalculated,
             stock: stock > 0 ? stock : 99,
             variant: selectedChoices ?? '',
             image: '',
           );
+        }
+      }
+
+      // Otherwise pick cheapest variant in current region/currency
+      final best = _extractBestPriceInfo(p);
+      if (best.hasPrice) {
+        final stock = (selectedVariant?['inventory_quantity'] as num?)?.toInt() ?? 99;
+        return VariantResponse(
+          price: best.calculatedMinor.toDouble(),
+          price_string: best.formattedCalculated,
+          stock: stock > 0 ? stock : 99,
+          variant: selectedChoices ?? '',
+          image: '',
+        );
       }
 
       return VariantResponse();
@@ -517,12 +568,104 @@ class MedusaService {
     int limit = 20,
     int offset = 0,
   }) async {
-    final response = await http.get(
-      Uri.parse('$_baseUrl/store/products?limit=$limit&offset=$offset'),
-      headers: _headers,
-    );
+    final uri = Uri.parse('$_baseUrl/store/products').replace(queryParameters: {
+      'limit': '$limit',
+      'offset': '$offset',
+      ..._pricingQueryParams(),
+    });
+    final response = await http.get(uri, headers: _headers);
     _assertJson(response);
     return jsonDecode(response.body);
+  }
+
+  /// Strict per-store published product fetch matching web storefront logic.
+  /// Filters Medusa `/store/products` strictly by `store_id` (never leaks other stalls).
+  static Future<ProductMiniResponse> getProductsForStoreMapped(
+    String storeId, {
+    int limit = 100,
+    String? q,
+  }) async {
+    if (storeId.isEmpty) {
+      return ProductMiniResponse(products: [], success: true, status: 200);
+    }
+    return safeApiCall(() async {
+      final queryParams = <String, String>{
+        'limit': '$limit',
+        'offset': '0',
+        'expand': 'variants,variants.prices,images',
+        ..._pricingQueryParams(),
+        if (q != null && q.isNotEmpty) 'q': q,
+      };
+      final uri = Uri.parse('$_baseUrl/store/products')
+          .replace(queryParameters: queryParams);
+      final response = await http.get(uri, headers: _headers);
+      _assertJson(response);
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      final rawProducts = (body['products'] as List? ?? []);
+
+      final filtered = rawProducts.where((p) {
+        final sid = p['store_id']?.toString() ?? p['store']?['id']?.toString();
+        return sid == storeId;
+      }).toList();
+
+      final products = filtered.map((p) {
+        final sid = _stableId(p['id']);
+        _stableIdToMedusaId[sid] = p['id'].toString();
+        _stableIdToStoreId[sid] = storeId;
+        final priceInfo = _extractBestPriceInfo(p);
+        _stableIdToCurrency[sid] = priceInfo.currencyCode;
+        return Product(
+          id: sid,
+          name: p['title'] ?? '',
+          thumbnail_image: p['thumbnail'] ?? '',
+          main_price: priceInfo.formattedCalculated,
+          stroked_price: priceInfo.formattedOriginal,
+          has_discount: priceInfo.hasDiscount,
+          rating: 0,
+          sales: 0,
+          links: null,
+        );
+      }).toList();
+
+      return ProductMiniResponse(
+        products: products,
+        success: true,
+        status: 200,
+        meta: Meta(
+          currentPage: 1,
+          from: products.isEmpty ? 0 : 1,
+          lastPage: 1,
+          perPage: limit,
+          to: products.length,
+          total: products.length,
+        ),
+      );
+    }, ProductMiniResponse(products: [], success: false, status: 0));
+  }
+
+  /// Returns a map of store_id -> published product count from live Medusa products.
+  static Future<Map<String, int>> getLiveProductCountsByStore() async {
+    try {
+      final uri = Uri.parse('$_baseUrl/store/products').replace(queryParameters: {
+        'limit': '100',
+        'offset': '0',
+        ..._pricingQueryParams(),
+      });
+      final response = await http.get(uri, headers: _headers);
+      if (response.statusCode != 200) return {};
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      final rawProducts = (body['products'] as List? ?? []);
+      final counts = <String, int>{};
+      for (final p in rawProducts) {
+        final sid = p['store_id']?.toString() ?? p['store']?['id']?.toString();
+        if (sid != null && sid.isNotEmpty) {
+          counts[sid] = (counts[sid] ?? 0) + 1;
+        }
+      }
+      return counts;
+    } catch (_) {
+      return {};
+    }
   }
 
   static Future<Map<String, dynamic>> getRegions() async {
@@ -581,50 +724,96 @@ class MedusaService {
     return rawId.toString().hashCode.abs();
   }
 
-  static Map<String, dynamic>? _getCheapestVariantPrice(Map<String, dynamic> product) {
-    final preferredCurrency = RegionService.currencyCodeSync.toLowerCase();
-    Map<String, dynamic>? cheapestVariantPrice;
-    
-    final variants = product['variants'] as List? ?? [];
-    for (final variant in variants) {
-      final prices = variant['prices'] as List? ?? [];
-      for (final price in prices) {
-         final code = (price['currency_code'] as String?)?.toLowerCase();
-         if (code == preferredCurrency) {
-            if (cheapestVariantPrice == null || (price['amount'] as int) < (cheapestVariantPrice['amount'] as int)) {
-                 cheapestVariantPrice = price;
-            }
-         }
+  static _ExtractedPrice? _extractVariantPrice(
+    Map<String, dynamic> variant,
+    String preferredCurrency,
+  ) {
+    final calcNum = variant['calculated_price'] as num?;
+    final origNum = variant['original_price'] as num?;
+    if (calcNum != null) {
+      final calc = calcNum.toInt();
+      final orig = (origNum ?? calcNum).toInt();
+      final currency = preferredCurrency.toUpperCase();
+      return _ExtractedPrice(
+        calculatedMinor: calc,
+        originalMinor: orig,
+        currencyCode: currency,
+        variantId: variant['id']?.toString(),
+        hasPrice: true,
+      );
+    }
+
+    final prices = variant['prices'] as List? ?? [];
+    Map<String, dynamic>? matched;
+    for (final price in prices) {
+      final code = (price['currency_code'] as String?)?.toLowerCase();
+      if (code == preferredCurrency) {
+        matched = price as Map<String, dynamic>;
+        break;
       }
     }
-    return cheapestVariantPrice;
+    if (matched == null && prices.isNotEmpty) {
+      matched = prices.first as Map<String, dynamic>;
+    }
+    if (matched != null) {
+      final amount = (matched['amount'] as num?)?.toInt() ?? 0;
+      final currency =
+          (matched['currency_code'] as String?)?.toUpperCase() ??
+              preferredCurrency.toUpperCase();
+      return _ExtractedPrice(
+        calculatedMinor: amount,
+        originalMinor: amount,
+        currencyCode: currency,
+        variantId: variant['id']?.toString(),
+        hasPrice: true,
+      );
+    }
+    return null;
   }
 
-  /// Formatted price string pulling the mathematically cheapest precise variant.
-  static String _extractPrice(Map<String, dynamic> product) {
-     try {
-       final price = _getCheapestVariantPrice(product);
-       if (price != null) {
-          final amount = price['amount'] as int? ?? 0;
-          final currency = (price['currency_code'] as String?)?.toUpperCase() ?? 'NGN';
-          return PriceHelper.formatPrice(amount, currency);
-       }
-       return 'Price N/A';
-     } catch (_) {
-       return 'Price N/A';
-     }
+  static _ExtractedPrice _extractBestPriceInfo(Map<String, dynamic> product) {
+    final preferredCurrency = RegionService.currencyCodeSync.toLowerCase();
+    final variants = product['variants'] as List? ?? [];
+    _ExtractedPrice? best;
+    for (final v in variants) {
+      if (v is! Map<String, dynamic>) continue;
+      final info = _extractVariantPrice(v, preferredCurrency);
+      if (info != null && info.hasPrice) {
+        if (best == null || info.calculatedMinor < best.calculatedMinor) {
+          best = info;
+        }
+      }
+    }
+    return best ??
+        _ExtractedPrice(
+          calculatedMinor: 0,
+          originalMinor: 0,
+          currencyCode: RegionService.currencyCodeSync.toUpperCase(),
+          hasPrice: false,
+        );
   }
+}
 
-  /// Raw numeric amount calculating the true cheapest variant matching region locks.
-  static double _extractRawAmount(Map<String, dynamic> product) {
-     try {
-       final price = _getCheapestVariantPrice(product);
-       if (price != null) {
-           return ((price['amount'] as int?) ?? 0).toDouble();
-       }
-       return 0.0;
-     } catch (_) {
-       return 0.0;
-     }
-  }
+class _ExtractedPrice {
+  final int calculatedMinor;
+  final int originalMinor;
+  final String currencyCode;
+  final String? variantId;
+  final bool hasPrice;
+
+  const _ExtractedPrice({
+    required this.calculatedMinor,
+    required this.originalMinor,
+    required this.currencyCode,
+    this.variantId,
+    required this.hasPrice,
+  });
+
+  bool get hasDiscount => hasPrice && originalMinor > calculatedMinor;
+
+  String get formattedCalculated =>
+      hasPrice ? PriceHelper.formatPrice(calculatedMinor, currencyCode) : 'Price N/A';
+
+  String get formattedOriginal =>
+      hasPrice ? PriceHelper.formatPrice(originalMinor, currencyCode) : 'Price N/A';
 }

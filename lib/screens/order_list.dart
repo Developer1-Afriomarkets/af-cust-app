@@ -500,117 +500,159 @@ class _OrderListState extends State<OrderList> {
     }
   }
 
-  Container buildOrderListItemCard(int index) {
+  Widget buildOrderListItemCard(int index) {
+    final isPaid = _orderList[index].payment_status == "paid";
+    final isDelivered = _orderList[index].delivery_status == "delivered";
+
     return Container(
-      decoration: BoxDecoration(
-        color: MyTheme.surface(context),
-        borderRadius: BorderRadius.circular(12.0),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.04),
-            blurRadius: 10.0,
-            spreadRadius: 2.0,
-            offset: Offset(0, 4),
-          ),
-        ],
-        border: Border.all(color: MyTheme.border(context), width: 1.5),
-      ),
+      decoration: MyTheme.cardDecoration(context, radius: 16.0),
       child: Padding(
-        padding: const EdgeInsets.all(20.0),
+        padding: const EdgeInsets.all(18.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  _orderList[index].code,
-                  style: TextStyle(
-                      color: MyTheme.primaryText(context),
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold),
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(6),
+                      margin: const EdgeInsets.only(right: 8),
+                      decoration: BoxDecoration(
+                        color: MyTheme.primary(context).withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Icon(
+                        Icons.receipt_long_rounded,
+                        size: 16,
+                        color: MyTheme.primary(context),
+                      ),
+                    ),
+                    Text(
+                      _orderList[index].code,
+                      style: TextStyle(
+                        color: MyTheme.primaryText(context),
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
                 ),
                 Text(
                   _orderList[index].date,
-                  style: TextStyle(color: MyTheme.secondaryText(context), fontSize: 13),
+                  style: TextStyle(
+                    color: MyTheme.secondaryText(context),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
-],
+              ],
             ),
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 14.0),
-              child: Divider(color: MyTheme.border(context), thickness: 1.0),
+              padding: const EdgeInsets.symmetric(vertical: 12.0),
+              child: Divider(
+                color: MyTheme.border(context).withOpacity(0.6),
+                thickness: 1.0,
+                height: 1,
+              ),
             ),
             Row(
-               mainAxisAlignment: MainAxisAlignment.spaceBetween,
-               crossAxisAlignment: CrossAxisAlignment.end,
-               children: [
-                 Column(
-                   crossAxisAlignment: CrossAxisAlignment.start,
-                   children: [
-                      Text(
-                        AppLocalizations.of(context)!.order_details_screen_grand_total,
-                        style: TextStyle(color: MyTheme.secondaryText(context), fontSize: 12),
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      AppLocalizations.of(context)!.order_details_screen_grand_total,
+                      style: TextStyle(
+                        color: MyTheme.secondaryText(context),
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w500,
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        _orderList[index].grand_total,
-                        style: TextStyle(
-                            color: MyTheme.accent_color,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      _orderList[index].grand_total,
+                      style: TextStyle(
+                        color: MyTheme.primary(context),
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -0.3,
                       ),
-                   ],
-                 ),
-                 Column(
-                   crossAxisAlignment: CrossAxisAlignment.end,
-                   children: [
-                     // Payment Status Chip
-                     Container(
-                       padding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                       decoration: BoxDecoration(
-                         color: _orderList[index].payment_status == "paid" ? Colors.green.withOpacity(0.1) : Colors.red.withOpacity(0.1),
-                         borderRadius: BorderRadius.circular(20),
-                       ),
-                       child: Row(
-                         children: [
-                           Icon(_orderList[index].payment_status == "paid" ? Icons.check_circle : Icons.error,
-                                color: _orderList[index].payment_status == "paid" ? Colors.green : Colors.red, size: 12),
-                           SizedBox(width: 4),
-                           Text(
-                             _orderList[index].payment_status_string,
-                             style: TextStyle(
-                                 color: _orderList[index].payment_status == "paid" ? Colors.green : Colors.red,
-                                 fontSize: 12,
-                                 fontWeight: FontWeight.bold),
-                           ),
-                         ],
-                       ),
-                     ),
-                     SizedBox(height: 8),
-                     // Delivery Status Chip
-                     Container(
-                       padding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                       decoration: BoxDecoration(
-                         color: Colors.blue.withOpacity(0.1),
-                         borderRadius: BorderRadius.circular(20),
-                       ),
-                       child: Row(
-                         children: [
-                           Icon(Icons.local_shipping, color: Colors.blue, size: 12),
-                           SizedBox(width: 4),
-                           Text(
-                             _orderList[index].delivery_status_string,
-                             style: TextStyle(
-                                 color: Colors.blue,
-                                 fontSize: 12,
-                                 fontWeight: FontWeight.bold),
-                           ),
-                         ],
-                       ),
-                     ),
-                   ],
-                 )
-               ]
+                    ),
+                  ],
+                ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    // Payment Status Pill
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: (isPaid ? Colors.green : Colors.red).withOpacity(0.12),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: (isPaid ? Colors.green : Colors.red).withOpacity(0.3),
+                          width: 1,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            isPaid ? Icons.check_circle_rounded : Icons.error_outline_rounded,
+                            color: isPaid ? Colors.green.shade700 : Colors.red.shade700,
+                            size: 12,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            _orderList[index].payment_status_string,
+                            style: TextStyle(
+                              color: isPaid ? Colors.green.shade700 : Colors.red.shade700,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    // Delivery Status Pill
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: (isDelivered ? Colors.teal : Colors.blue).withOpacity(0.12),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: (isDelivered ? Colors.teal : Colors.blue).withOpacity(0.3),
+                          width: 1,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.local_shipping_rounded,
+                            color: isDelivered ? Colors.teal.shade700 : Colors.blue.shade700,
+                            size: 12,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            _orderList[index].delivery_status_string,
+                            style: TextStyle(
+                              color: isDelivered ? Colors.teal.shade700 : Colors.blue.shade700,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ],
         ),

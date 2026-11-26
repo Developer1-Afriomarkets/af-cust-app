@@ -250,16 +250,18 @@ class _SellerDetailsState extends State<SellerDetails> with SingleTickerProvider
                                           Icon(Icons.verified_rounded, color: MyTheme.teal_accent, size: 14),
                                           const SizedBox(width: 4),
                                           const Text(
-                                            "Verified Store",
+                                            "Verified Afriomarkets Stall",
                                             style: TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 0.5),
                                           ),
-                                          const SizedBox(width: 12),
-                                          Icon(Icons.star_rounded, color: MyTheme.golden, size: 14),
-                                          const SizedBox(width: 4),
-                                          Text(
-                                            "${_shopDetails?.rating ?? '4.8'}",
-                                            style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800),
-                                          ),
+                                          if (_shopDetails?.rating != null && (_shopDetails!.rating is num) && (_shopDetails!.rating as num) > 0) ...[
+                                            const SizedBox(width: 12),
+                                            Icon(Icons.star_rounded, color: MyTheme.golden, size: 14),
+                                            const SizedBox(width: 4),
+                                            Text(
+                                              "${_shopDetails!.rating}",
+                                              style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800),
+                                            ),
+                                          ],
                                         ],
                                       ),
                                     ],

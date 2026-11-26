@@ -22,6 +22,9 @@ import 'package:afriomarkets_cust_app/helpers/shared_value_helper.dart';
 import 'package:afriomarkets_cust_app/helpers/path_helper.dart';
 
 import 'package:afriomarkets_cust_app/custom/toast_component.dart';
+import 'package:afriomarkets_cust_app/helpers/price_helper.dart';
+import 'package:afriomarkets_cust_app/services/region_service.dart';
+import 'package:afriomarkets_cust_app/screens/haggle_chat_screen.dart';
 import 'package:afriomarkets_cust_app/repositories/chat_repository.dart';
 import 'package:afriomarkets_cust_app/screens/chat.dart';
 
@@ -488,7 +491,33 @@ class _ProductDetailsState extends State<ProductDetails> {
         });
   }
 
-  onTapSellerChat() {
+  onTapSellerChat() async {
+    if (is_logged_in.$ == false) {
+      ToastComponent.showDialog(
+          AppLocalizations.of(context)!.common_login_warning, context);
+      return;
+    }
+    final medusaId = await MedusaService.getMedusaIdForStableId(widget.id);
+    if (!mounted) return;
+    final storeId = _productDetails?.shop_id?.toString();
+    final originalMajor =
+        (((_singlePrice ?? 0) is num) ? (_singlePrice as num).toDouble() : 0.0) / 100.0;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => HaggleChatScreen(
+          productId: medusaId ?? widget.id.toString(),
+          productTitle: _productDetails?.name ?? 'Product',
+          storeId: (storeId != null && storeId != '0') ? storeId : null,
+          storeName: _productDetails?.shop_name ?? 'Afriomarkets Stall',
+          originalPriceMajor: originalMajor,
+          currencyCode: RegionService.currencyCodeSync,
+        ),
+      ),
+    );
+  }
+
+  onTapSellerChatLegacyDialog() {
     return showDialog(
         context: context,
         builder: (_) => Directionality(
@@ -1249,7 +1278,10 @@ class _ProductDetailsState extends State<ProductDetails> {
           ),
         ),
         Text(
-          "${_productDetails?.currency_symbol ?? ""}${_totalPrice.toString()}",
+          PriceHelper.formatPrice(
+            ((_totalPrice ?? 0) is num) ? (_totalPrice as num).round() : 0,
+            RegionService.currencyCodeSync,
+          ),
           style: TextStyle(
               color: MyTheme.primary(context),
               fontSize: 18.0,

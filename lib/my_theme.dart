@@ -40,24 +40,24 @@ class MyTheme {
   // Light Mode Surface Palette
   // ═══════════════════════════════════════════════════════════════════════════
   static const Color white = Color.fromRGBO(255, 255, 255, 1);
-  /// Page / scaffold background (light)
-  static const Color lightBg = Color(0xFFF7F4EE);     // Warm parchment
+  /// Page / scaffold background (light — Afriomarkets warm cream)
+  static const Color lightBg = Color(0xFFFAF8F5);
   /// Card surface (light)
   static const Color lightCard = Color(0xFFFFFFFF);
   /// Light dividers / borders
-  static const Color lightBorder = Color(0xFFE8E2D6);
+  static const Color lightBorder = Color(0xFFEAE4D9);
 
   // ═══════════════════════════════════════════════════════════════════════════
   // Dark Mode Surface Palette
   // ═══════════════════════════════════════════════════════════════════════════
-  /// Page / scaffold background (dark)
-  static const Color darkBg = Color(0xFF0E0C00);       // Near-black earth
+  /// Page / scaffold background (dark — deep forest obsidian)
+  static const Color darkBg = Color(0xFF111813);
   /// Card surface (dark)
-  static const Color darkCard = Color(0xFF1C1800);     // Rich dark chocolate
+  static const Color darkCard = Color(0xFF19231C);
   /// Elevated card / bottomsheet background (dark)
-  static const Color darkCardElevated = Color(0xFF252000);
+  static const Color darkCardElevated = Color(0xFF212E25);
   /// Dark dividers / borders
-  static const Color darkBorder = Color(0xFF2E2800);
+  static const Color darkBorder = Color(0xFF2B3A30);
 
   // ═══════════════════════════════════════════════════════════════════════════
   // Neutral Palette (retained for backward compat)
@@ -115,9 +115,16 @@ class MyTheme {
   );
 
   static const LinearGradient appBarGradientDark = LinearGradient(
-    colors: [Color(0xFF0E0C00), Color(0xFF161000)],
+    colors: [Color(0xFF111813), Color(0xFF1A291F)],
     begin: Alignment.topLeft, end: Alignment.bottomRight,
   );
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // Modern Design Tokens & Dimensions
+  // ═══════════════════════════════════════════════════════════════════════════
+  static const double cardRadius = 16.0;
+  static const double cardRadiusLarge = 20.0;
+  static const double pillRadius = 30.0;
 
   // ═══════════════════════════════════════════════════════════════════════════
   // ThemeData Factories
@@ -125,7 +132,7 @@ class MyTheme {
 
   /// Full light ThemeData
   static ThemeData lightTheme(TextTheme baseTextTheme) => ThemeData(
-    useMaterial3: false,
+    useMaterial3: true,
     brightness: Brightness.light,
     scaffoldBackgroundColor: lightBg,
     primaryColor: accent_color,
@@ -141,6 +148,25 @@ class MyTheme {
       onBackground: font_grey,
     ),
     cardColor: lightCard,
+    cardTheme: CardThemeData(
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(cardRadius),
+        side: const BorderSide(color: lightBorder, width: 1),
+      ),
+      color: lightCard,
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: lightCard,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+    ),
+    bottomSheetTheme: const BottomSheetThemeData(
+      backgroundColor: lightCard,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+    ),
     dividerColor: lightBorder,
     shadowColor: Colors.black.withOpacity(0.05),
     iconTheme: const IconThemeData(color: accent_color),
@@ -148,6 +174,7 @@ class MyTheme {
       backgroundColor: accent_color,
       foregroundColor: white,
       elevation: 0,
+      scrolledUnderElevation: 0,
       centerTitle: true,
       iconTheme: IconThemeData(color: white),
       titleTextStyle: TextStyle(
@@ -175,16 +202,16 @@ class MyTheme {
       labelStyle: const TextStyle(color: medium_grey, fontSize: 14),
       border: OutlineInputBorder(
           borderSide: const BorderSide(color: lightBorder),
-          borderRadius: BorderRadius.circular(10)),
+          borderRadius: BorderRadius.circular(12)),
       enabledBorder: OutlineInputBorder(
           borderSide: const BorderSide(color: lightBorder),
-          borderRadius: BorderRadius.circular(10)),
+          borderRadius: BorderRadius.circular(12)),
       focusedBorder: OutlineInputBorder(
           borderSide: const BorderSide(color: accent_color, width: 1.5),
-          borderRadius: BorderRadius.circular(10)),
+          borderRadius: BorderRadius.circular(12)),
       errorBorder: OutlineInputBorder(
           borderSide: BorderSide(color: Colors.red.shade400),
-          borderRadius: BorderRadius.circular(10)),
+          borderRadius: BorderRadius.circular(12)),
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
     ),
     elevatedButtonTheme: ElevatedButtonThemeData(
@@ -192,7 +219,7 @@ class MyTheme {
         backgroundColor: accent_color,
         foregroundColor: white,
         elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
       ),
     ),
@@ -205,7 +232,7 @@ class MyTheme {
 
   /// Full dark ThemeData
   static ThemeData darkTheme(TextTheme baseTextTheme) => ThemeData(
-    useMaterial3: false,
+    useMaterial3: true,
     brightness: Brightness.dark,
     scaffoldBackgroundColor: darkBg,
     primaryColor: golden,
@@ -221,16 +248,36 @@ class MyTheme {
       onBackground: Color(0xFFD6C9A8),
     ),
     cardColor: darkCard,
+    cardTheme: CardThemeData(
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(cardRadius),
+        side: const BorderSide(color: darkBorder, width: 1),
+      ),
+      color: darkCard,
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: darkCard,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+    ),
+    bottomSheetTheme: const BottomSheetThemeData(
+      backgroundColor: darkCard,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+    ),
     dividerColor: darkBorder,
     shadowColor: Colors.black.withOpacity(0.4),
     iconTheme: const IconThemeData(color: golden),
-    appBarTheme: AppBarTheme(
+    appBarTheme: const AppBarTheme(
       backgroundColor: darkCard,
-      foregroundColor: const Color(0xFFF0EAD6),
+      foregroundColor: Color(0xFFF0EAD6),
       elevation: 0,
+      scrolledUnderElevation: 0,
       centerTitle: true,
-      iconTheme: const IconThemeData(color: golden),
-      titleTextStyle: const TextStyle(
+      iconTheme: IconThemeData(color: golden),
+      titleTextStyle: TextStyle(
         fontSize: 16, fontWeight: FontWeight.w700,
         color: Color(0xFFF0EAD6), letterSpacing: 0.2,
       ),
@@ -256,16 +303,16 @@ class MyTheme {
       labelStyle: const TextStyle(color: Color(0xFF8A7D60), fontSize: 14),
       border: OutlineInputBorder(
           borderSide: const BorderSide(color: darkBorder),
-          borderRadius: BorderRadius.circular(10)),
+          borderRadius: BorderRadius.circular(12)),
       enabledBorder: OutlineInputBorder(
           borderSide: const BorderSide(color: darkBorder),
-          borderRadius: BorderRadius.circular(10)),
+          borderRadius: BorderRadius.circular(12)),
       focusedBorder: OutlineInputBorder(
           borderSide: const BorderSide(color: golden, width: 1.5),
-          borderRadius: BorderRadius.circular(10)),
+          borderRadius: BorderRadius.circular(12)),
       errorBorder: OutlineInputBorder(
           borderSide: BorderSide(color: Colors.red.shade300),
-          borderRadius: BorderRadius.circular(10)),
+          borderRadius: BorderRadius.circular(12)),
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
     ),
     elevatedButtonTheme: ElevatedButtonThemeData(
@@ -273,7 +320,7 @@ class MyTheme {
         backgroundColor: golden,
         foregroundColor: const Color(0xFF1A1400),
         elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
       ),
     ),
@@ -302,14 +349,14 @@ class MyTheme {
   /// Primary text color for current brightness
   static Color primaryText(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark
-          ? const Color(0xFFF0EAD6)
-          : font_grey;
+          ? const Color(0xFFF5F1E8)
+          : const Color(0xFF152418);
 
   /// Secondary / muted text for current brightness
   static Color secondaryText(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark
-          ? const Color(0xFF8A7D60)
-          : medium_grey;
+          ? const Color(0xFFA8B5AC)
+          : const Color(0xFF5F6E62);
 
   /// Border color for current brightness
   static Color border(BuildContext context) =>
@@ -322,6 +369,93 @@ class MyTheme {
   /// Whether we are currently in dark mode
   static bool isDark(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark;
+
+  /// Multi-stop ambient drop shadow for cards and containers
+  static List<BoxShadow> ambientShadow(BuildContext context) {
+    final dark = isDark(context);
+    return [
+      BoxShadow(
+        color: Colors.black.withOpacity(dark ? 0.35 : 0.05),
+        blurRadius: 16,
+        spreadRadius: 0,
+        offset: const Offset(0, 6),
+      ),
+      BoxShadow(
+        color: Colors.black.withOpacity(dark ? 0.20 : 0.02),
+        blurRadius: 4,
+        spreadRadius: 0,
+        offset: const Offset(0, 1),
+      ),
+    ];
+  }
+
+  /// High elevation shadow for floating bars, FABs, and bottom sheets
+  static List<BoxShadow> floatingShadow(BuildContext context) {
+    final dark = isDark(context);
+    return [
+      BoxShadow(
+        color: Colors.black.withOpacity(dark ? 0.45 : 0.10),
+        blurRadius: 24,
+        spreadRadius: 0,
+        offset: const Offset(0, 8),
+      ),
+    ];
+  }
+
+  /// Modern card decoration with subtle border and smooth ambient shadow
+  static BoxDecoration cardDecoration(
+    BuildContext context, {
+    double radius = cardRadius,
+    bool bordered = true,
+    bool elevated = true,
+    Color? customColor,
+  }) {
+    return BoxDecoration(
+      color: customColor ?? surface(context),
+      borderRadius: BorderRadius.circular(radius),
+      border: bordered
+          ? Border.all(
+              color: border(context).withOpacity(isDark(context) ? 0.8 : 0.6),
+              width: 1.0,
+            )
+          : null,
+      boxShadow: elevated ? ambientShadow(context) : null,
+    );
+  }
+
+  /// Modern frosted / translucent container decoration
+  static BoxDecoration glassDecoration(
+    BuildContext context, {
+    double radius = cardRadius,
+    double opacity = 0.88,
+    bool bordered = true,
+  }) {
+    final dark = isDark(context);
+    return BoxDecoration(
+      color: (dark ? darkCardElevated : Colors.white).withOpacity(opacity),
+      borderRadius: BorderRadius.circular(radius),
+      border: bordered
+          ? Border.all(
+              color: Colors.white.withOpacity(dark ? 0.12 : 0.4),
+              width: 1.0,
+            )
+          : null,
+      boxShadow: ambientShadow(context),
+    );
+  }
+
+  /// Modern pill / status badge decoration
+  static BoxDecoration badgeDecoration({
+    required Color color,
+    double radius = 20.0,
+    double bgOpacity = 0.12,
+  }) {
+    return BoxDecoration(
+      color: color.withOpacity(bgOpacity),
+      borderRadius: BorderRadius.circular(radius),
+      border: Border.all(color: color.withOpacity(0.35), width: 1.0),
+    );
+  }
 
   // ═══════════════════════════════════════════════════════════════════════════
   // Brand Decorative Components
@@ -345,9 +479,9 @@ class MyTheme {
               gradient: dark
                   ? const LinearGradient(
                       colors: [
-                        Color(0xFF1A1400), // Earth black
-                        Color(0xFF2A3D0F), // Muted forest green
-                        Color(0xFF0E0C00), // Near-black deep earth
+                        Color(0xFF111813), // Deep forest obsidian
+                        Color(0xFF1B2B1B), // Subtle forest canopy tint
+                        Color(0xFF111813), // Deep obsidian anchor
                       ],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
@@ -355,7 +489,7 @@ class MyTheme {
                   : LinearGradient(
                       colors: [
                         lightBg,
-                        const Color(0xFFE8E2D6).withOpacity(0.5),
+                        const Color(0xFFF2ECE2).withOpacity(0.55),
                         lightBg
                       ],
                       begin: Alignment.topLeft,

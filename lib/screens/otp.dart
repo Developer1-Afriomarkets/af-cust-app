@@ -1,40 +1,79 @@
+import 'dart:async';
 import 'package:afriomarkets_cust_app/my_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:afriomarkets_cust_app/custom/input_decorations.dart';
+import 'package:afriomarkets_cust_app/helpers/auth_helper.dart';
 import 'package:afriomarkets_cust_app/screens/login.dart';
 import 'package:afriomarkets_cust_app/screens/registration.dart';
-import 'package:afriomarkets_cust_app/repositories/auth_repository.dart';
+import 'package:afriomarkets_cust_app/screens/main.dart';
+import 'package:afriomarkets_cust_app/services/medusa_auth_service.dart';
 import 'package:afriomarkets_cust_app/custom/toast_component.dart';
 
 import 'package:afriomarkets_cust_app/helpers/shared_value_helper.dart';
 import 'package:afriomarkets_cust_app/l10n/app_localizations.dart';
 
 class Otp extends StatefulWidget {
-  Otp({Key? key, this.verify_by = "email", required this.user_id})
-      : super(key: key);
+  Otp({
+    Key? key,
+    this.verify_by = "email",
+    required this.user_id,
+    this.pendingFirstName,
+    this.pendingLastName,
+    this.pendingEmail,
+    this.pendingPhone,
+    this.pendingPassword,
+    this.maskedTarget,
+  }) : super(key: key);
+
   final String verify_by;
   final int user_id;
+  final String? pendingFirstName;
+  final String? pendingLastName;
+  final String? pendingEmail;
+  final String? pendingPhone;
+  final String? pendingPassword;
+  final String? maskedTarget;
 
   @override
   _OtpState createState() => _OtpState();
 }
 
 class _OtpState extends State<Otp> {
-  //controllers
-  TextEditingController _verificationCodeController = TextEditingController();
+  final TextEditingController _verificationCodeController =
+      TextEditingController();
+  bool _isSubmitting = false;
+  int _resendCooldown = 45;
+  Timer? _timer;
 
   @override
   void initState() {
-    //on Splash Screen hide statusbar
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual,
         overlays: [SystemUiOverlay.bottom]);
+    _startCooldown();
     super.initState();
+  }
+
+  void _startCooldown() {
+    _timer?.cancel();
+    setState(() => _resendCooldown = 45);
+    _timer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) {
+        t.cancel();
+        return;
+      }
+      if (_resendCooldown <= 1) {
+        t.cancel();
+        setState(() => _resendCooldown = 0);
+      } else {
+        setState(() => _resendCooldown--);
+      }
+    });
   }
 
   @override
   void dispose() {
-    //before going to other screen show statusbar
+    _timer?.cancel();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual,
         overlays: [SystemUiOverlay.top, SystemUiOverlay.bottom]);
     _verificationCodeController.dispose();
@@ -42,39 +81,80 @@ class _OtpState extends State<Otp> {
   }
 
   onTapResend() async {
-    var resendCodeResponse = await AuthRepository()
-        .getResendCodeResponse(widget.user_id, widget.verify_by);
-
-    if (resendCodeResponse.result == false) {
-      ToastComponent.showDialog(resendCodeResponse.message ?? "", context);
-    } else {
-      ToastComponent.showDialog(resendCodeResponse.message ?? "", context);
+    if (_resendCooldown > 0) return;
+    final phone = widget.pendingPhone ?? widget.pendingEmail ?? '';
+    if (phone.isEmpty) {
+      ToastComponent.showDialog('Missing phone or email to resend OTP.', context);
+      return;
     }
+    final res = await MedusaAuthService.sendSignupOtp(
+      phone: phone,
+      email: widget.pendingEmail,
+    );
+    if (!mounted) return;
+    ToastComponent.showDialog(res.message, context);
+    if (res.success) _startCooldown();
   }
 
   onPressConfirm() async {
-    var code = _verificationCodeController.text.toString();
-
-    if (code == "") {
+    var code = _verificationCodeController.text.trim();
+    if (code.length < 6) {
       ToastComponent.showDialog(
-          AppLocalizations.of(context)!.otp_screen_verification_code_warning,
-          context);
+          'Please enter the 6-digit verification code.', context);
       return;
     }
 
-    var confirmCodeResponse =
-        await AuthRepository().getConfirmCodeResponse(widget.user_id, code);
+    final phone = widget.pendingPhone ?? widget.pendingEmail ?? '';
+    setState(() => _isSubmitting = true);
 
-    if (confirmCodeResponse.result == false) {
-      ToastComponent.showDialog(confirmCodeResponse.message ?? "", context);
-    } else {
-      ToastComponent.showDialog(confirmCodeResponse.message ?? "", context);
+    final verifyRes = await MedusaAuthService.verifySignupOtp(
+      phone: phone,
+      code: code,
+    );
 
+    if (!verifyRes.valid) {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+        ToastComponent.showDialog(verifyRes.message, context);
+      }
+      return;
+    }
+
+    // Complete Medusa customer registration with verified phone/email
+    if (widget.pendingEmail != null && widget.pendingPassword != null) {
+      final regRes = await MedusaAuthService.register(
+        firstName: widget.pendingFirstName ?? 'Customer',
+        lastName: widget.pendingLastName ?? '',
+        email: widget.pendingEmail!,
+        password: widget.pendingPassword!,
+        phone: verifyRes.normalizedPhone ?? widget.pendingPhone,
+      );
+
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+
+      if (!regRes.success) {
+        ToastComponent.showDialog(
+            regRes.message ?? 'Registration failed after verification.', context);
+        return;
+      }
+
+      AuthHelper().setUserDataFromMedusa(regRes);
+      ToastComponent.showDialog('Account verified & created!', context);
       Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (context) => Login()),
+        MaterialPageRoute(builder: (context) => Main()),
         (route) => false,
       );
+      return;
     }
+
+    if (!mounted) return;
+    setState(() => _isSubmitting = false);
+    ToastComponent.showDialog('Verification successful!', context);
+    Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (context) => Login()),
+      (route) => false,
+    );
   }
 
   @override
@@ -93,7 +173,7 @@ class _OtpState extends State<Otp> {
           automaticallyImplyLeading: false,
           leading: Navigator.of(context).canPop()
               ? IconButton(
-                  icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 20),
+                  icon: Icon(Icons.arrow_back_ios_new, color: MyTheme.primaryText(context), size: 20),
                   onPressed: () => Navigator.of(context).pop(),
                 )
               : null,
@@ -120,7 +200,7 @@ class _OtpState extends State<Otp> {
                       height: 140,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: Colors.white.withOpacity(0.08),
+                        color: MyTheme.isDark(context) ? Colors.white.withOpacity(0.08) : Colors.white,
                         border: Border.all(color: MyTheme.golden.withOpacity(0.4), width: 2),
                         boxShadow: [
                           BoxShadow(
@@ -149,8 +229,8 @@ class _OtpState extends State<Otp> {
                                   ? AppLocalizations.of(context)!.otp_screen_email_account
                                   : AppLocalizations.of(context)!.otp_screen_phone_number),
                           textAlign: TextAlign.center,
-                          style: const TextStyle(
-                              color: Colors.white,
+                          style: TextStyle(
+                              color: MyTheme.primaryText(context),
                               fontSize: 22,
                               letterSpacing: 1.2,
                               fontWeight: FontWeight.w900),
@@ -195,14 +275,22 @@ class _OtpState extends State<Otp> {
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
                                 Container(
-                                  height: 48,
+                                  height: 52,
                                   child: TextField(
                                     controller: _verificationCodeController,
+                                    keyboardType: TextInputType.number,
+                                    maxLength: 6,
+                                    textAlign: TextAlign.center,
                                     autofocus: false,
-                                    style: TextStyle(color: MyTheme.primaryText(context)),
+                                    style: TextStyle(
+                                      color: MyTheme.primaryText(context),
+                                      fontSize: 20,
+                                      letterSpacing: 8,
+                                      fontWeight: FontWeight.bold,
+                                    ),
                                     decoration:
                                         InputDecorations.buildInputDecoration_1(context,
-                                            hint_text: "A X B 4 J H"),
+                                            hint_text: "000000").copyWith(counterText: ''),
                                   ),
                                 ),
                             ],
@@ -221,17 +309,23 @@ class _OtpState extends State<Otp> {
                                     borderRadius: BorderRadius.all(
                                         Radius.circular(12.0))),
                               ),
-                              child: Text(
-                                AppLocalizations.of(context)!
-                                    .otp_screen_confirm,
-                                style: TextStyle(
-                                    color: MyTheme.isDark(context)
-                                        ? const Color(0xFF1A1400)
-                                        : Colors.white,
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w700),
-                              ),
-                              onPressed: () {
+                              child: _isSubmitting
+                                  ? const SizedBox(
+                                      width: 20,
+                                      height: 20,
+                                      child: CircularProgressIndicator(
+                                          strokeWidth: 2, color: Colors.white))
+                                  : Text(
+                                      AppLocalizations.of(context)!
+                                          .otp_screen_confirm,
+                                      style: TextStyle(
+                                          color: MyTheme.isDark(context)
+                                              ? const Color(0xFF1A1400)
+                                              : Colors.white,
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w700),
+                                    ),
+                              onPressed: _isSubmitting ? null : () {
                                 onPressConfirm();
                               },
                             ),
@@ -268,11 +362,11 @@ class _OtpState extends State<Otp> {
                           );
                         }
                       },
-                      child: const Text(
+                      child: Text(
                           "Back to Registration",
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                              color: Colors.white70,
+                              color: MyTheme.secondaryText(context),
                               fontWeight: FontWeight.w600,
                               decoration: TextDecoration.underline,
                               fontSize: 13)),

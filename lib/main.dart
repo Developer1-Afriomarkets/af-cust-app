@@ -4,9 +4,9 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:afriomarkets_cust_app/my_theme.dart';
 import 'package:afriomarkets_cust_app/screens/splash.dart';
-import 'package:afriomarkets_cust_app/screens/main.dart';
 import 'package:shared_value/shared_value.dart';
 import 'package:afriomarkets_cust_app/helpers/shared_value_helper.dart';
+import 'package:afriomarkets_cust_app/helpers/auth_helper.dart';
 import 'dart:async';
 import 'app_config.dart';
 import 'package:afriomarkets_cust_app/services/region_service.dart';
@@ -18,7 +18,6 @@ import 'package:provider/provider.dart';
 import 'package:afriomarkets_cust_app/providers/locale_provider.dart';
 import 'package:afriomarkets_cust_app/providers/theme_provider.dart';
 import 'package:afriomarkets_cust_app/services/medusa_auth_service.dart';
-import 'package:afriomarkets_cust_app/services/navigation_service.dart';
 import 'package:afriomarkets_cust_app/services/supabase_service.dart';
 import 'lang_config.dart';
 
@@ -29,30 +28,26 @@ main() async {
     DeviceOrientation.portraitDown,
   ]);
 
-  fetch_user() async {
-    final result = await MedusaAuthService.getSession();
-
-    if (result.success == true && result.customer != null) {
-      final c = result.customer!;
-      is_logged_in.$ = true;
-      is_logged_in.save();
-      user_id.$ = MedusaAuthService.stableId(c['id']);
-      user_id.save();
-      user_name.$ = '${c['first_name'] ?? ''} ${c['last_name'] ?? ''}'.trim();
-      user_name.save();
-      user_email.$ = c['email'] ?? "";
-      user_email.save();
-      user_phone.$ = c['phone'] ?? "";
-      user_phone.save();
-      avatar_original.$ = ""; // Medusa customer doesn't have avatar by default
-      avatar_original.save();
-    }
-  }
-
-  app_language.load();
-  app_mobile_language.load();
-  app_language_rtl.load();
-  app_theme_mode.load();
+  // Load ALL persisted SharedValues BEFORE runApp() so onboarding, cart,
+  // wishlist, region, theme, and auth state survive cold restarts reliably.
+  await Future.wait([
+    app_language.load(),
+    app_mobile_language.load(),
+    app_language_rtl.load(),
+    app_theme_mode.load(),
+    has_seen_onboarding.load(),
+    medusa_cart_id.load(),
+    local_wishlist_ids.load(),
+    current_region_id.load(),
+    current_country_code.load(),
+    is_logged_in.load(),
+    access_token.load(),
+    user_id.load(),
+    user_name.load(),
+    user_email.load(),
+    user_phone.load(),
+    avatar_original.load(),
+  ]);
 
   // Supabase and Region initialization run asynchronously so they don't
   // block runApp() and trigger an iOS watchdog kill if initialization hangs.
@@ -65,7 +60,7 @@ main() async {
   });
   RegionService.detectAndSetRegion();
 
-  SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
+  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
     systemNavigationBarDividerColor: Colors.transparent,
   ));
@@ -76,9 +71,12 @@ main() async {
     ),
   );
 
-  // Perform user session fetching after runApp to ensure SharedValue is initialized
-  access_token.load().then((_) {
-    fetch_user();
+  // Refresh Medusa customer profile in background without wiping stored token.
+  Future.microtask(() async {
+    final result = await MedusaAuthService.getSession();
+    if (result.success && result.customer != null) {
+      AuthHelper().setUserDataFromMedusa(result);
+    }
   });
 }
 

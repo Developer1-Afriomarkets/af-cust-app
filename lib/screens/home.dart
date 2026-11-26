@@ -19,6 +19,7 @@ import 'package:afriomarkets_cust_app/services/region_service.dart';
 import 'package:afriomarkets_cust_app/helpers/price_helper.dart';
 import 'package:afriomarkets_cust_app/l10n/app_localizations.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:afriomarkets_cust_app/screens/region_picker.dart';
 
 import 'package:afriomarkets_cust_app/screens/explorer/explorer_main.dart';
 import 'package:afriomarkets_cust_app/data_model/explorer_context.dart';
@@ -714,29 +715,65 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
   // ═══════════════════════════════════════════════════════════════════════════
 
   Widget _buildSectionHeader(String title, {VoidCallback? onViewAll, bool isExpanded = false}) {
+    final isDark = MyTheme.isDark(context);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(title, 
-            style: MyTheme.isDark(context) 
-                ? MyTheme.sectionHeadingDark 
-                : MyTheme.sectionHeading
+          Row(
+            children: [
+              Container(
+                width: 4,
+                height: 18,
+                margin: const EdgeInsets.only(right: 8),
+                decoration: BoxDecoration(
+                  color: isDark ? MyTheme.golden : MyTheme.accent_color,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+              Text(
+                title,
+                style: (isDark ? MyTheme.sectionHeadingDark : MyTheme.sectionHeading).copyWith(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 17,
+                  letterSpacing: -0.4,
+                ),
+              ),
+            ],
           ),
           if (onViewAll != null)
             GestureDetector(
               onTap: onViewAll,
-              child: Row(
-                children: [
-                  Text(isExpanded ? 'View Less' : 'View All', style: MyTheme.sectionLink),
-                  const SizedBox(width: 4),
-                  Icon(
-                    Icons.arrow_forward_ios,
-                    size: 10,
-                    color: MyTheme.golden,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: (isDark ? MyTheme.golden : MyTheme.accent_color).withOpacity(0.08),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: (isDark ? MyTheme.golden : MyTheme.accent_color).withOpacity(0.2),
+                    width: 1,
                   ),
-                ],
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      isExpanded ? 'View Less' : 'View All',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: isDark ? MyTheme.golden : MyTheme.accent_color,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.arrow_forward_rounded,
+                      size: 11,
+                      color: isDark ? MyTheme.golden : MyTheme.accent_color,
+                    ),
+                  ],
+                ),
               ),
             ),
         ],
@@ -763,6 +800,8 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
     final isDark = MyTheme.isDark(context);
     return AppBar(
       backgroundColor: isDark ? MyTheme.darkCard : MyTheme.accent_color,
+      scrolledUnderElevation: 0,
+      elevation: 0,
       flexibleSpace: Container(
         decoration: BoxDecoration(
           gradient: isDark ? MyTheme.appBarGradientDark : MyTheme.appBarGradient,
@@ -773,7 +812,7 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
               child: CustomPaint(
                 painter: AfricanSilhouettePainter(
                   baseColor: MyTheme.golden, 
-                  opacity: isDark ? 0.3 : 0.5
+                  opacity: isDark ? 0.3 : 0.55
                 ),
               ),
             ),
@@ -788,57 +827,92 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
           : null,
       title: GestureDetector(
         onTap: () {
-          Navigator.of(context, rootNavigator: true).push( MaterialPageRoute(builder: (context) {
-            return Filter();
-          }));
+          Navigator.of(context, rootNavigator: true).push(
+            MaterialPageRoute(builder: (context) => Filter()),
+          );
         },
         child: Container(
-          height: 38,
+          height: 40,
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(isDark ? 0.08 : 0.12),
-            borderRadius: BorderRadius.circular(20),
+            color: Colors.white.withOpacity(isDark ? 0.10 : 0.16),
+            borderRadius: BorderRadius.circular(22),
             border: Border.all(
-              color: Colors.white.withOpacity(0.1),
+              color: Colors.white.withOpacity(isDark ? 0.18 : 0.25),
               width: 1,
             ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.08),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+            ],
           ),
           child: Row(
             children: [
               const SizedBox(width: 14),
-              Icon(Icons.search, color: Colors.white.withOpacity(0.7), size: 18),
+              Icon(Icons.search_rounded, color: Colors.white.withOpacity(0.85), size: 19),
               const SizedBox(width: 8),
-              Text(
-                'Search African markets...',
-                style: TextStyle(
-                  color: Colors.white.withOpacity(0.7),
-                  fontSize: 13,
-                  fontWeight: FontWeight.w400,
+              Expanded(
+                child: Text(
+                  'Search African markets, fabrics, crafts...',
+                  style: TextStyle(
+                    color: Colors.white.withOpacity(0.85),
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w500,
+                  ),
+                  overflow: TextOverflow.ellipsis,
                 ),
+              ),
+              Container(
+                margin: const EdgeInsets.only(right: 6),
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.18),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(Icons.tune_rounded, color: Colors.white.withOpacity(0.9), size: 14),
               ),
             ],
           ),
         ),
       ),
-      elevation: 0,
-      titleSpacing: widget.show_back_button ? 0 : 18,
+      titleSpacing: widget.show_back_button ? 0 : 16,
       actions: [
-        // Currency indicator
+        // Currency & Region Indicator Pill
         Padding(
-          padding: const EdgeInsets.only(right: 12),
+          padding: const EdgeInsets.only(right: 14),
           child: Center(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: MyTheme.golden.withOpacity(0.15),
-                borderRadius: BorderRadius.circular(12.0),
-                border: Border.all(color: MyTheme.golden.withOpacity(0.3), width: 1),
-              ),
-              child: Text(
-                PriceHelper.getSymbol(RegionService.currencyCodeSync),
-                style: const TextStyle(
-                  color: MyTheme.golden,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 13,
+            child: GestureDetector(
+              onTap: () async {
+                final selected = await Navigator.of(context, rootNavigator: true).push(
+                  MaterialPageRoute(builder: (context) => const RegionPicker()),
+                );
+                if (selected != null && mounted) {
+                  _onRefresh();
+                }
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: MyTheme.golden.withOpacity(0.2),
+                  borderRadius: BorderRadius.circular(14.0),
+                  border: Border.all(color: MyTheme.golden.withOpacity(0.4), width: 1),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      PriceHelper.getSymbol(RegionService.currencyCodeSync),
+                      style: const TextStyle(
+                        color: MyTheme.golden,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 13,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    const Icon(Icons.keyboard_arrow_down_rounded, color: MyTheme.golden, size: 14),
+                  ],
                 ),
               ),
             ),

@@ -30,8 +30,8 @@ class Login extends StatefulWidget {
 
 class _LoginState extends State<Login> {
   String _login_by = "email";
-  String initialCountry = 'US';
-  PhoneNumber phoneCode = PhoneNumber(isoCode: 'US', dialCode: "+1");
+  String initialCountry = 'NG';
+  PhoneNumber phoneCode = PhoneNumber(isoCode: 'NG', dialCode: "+234");
   String _phone = "";
   bool _isLoading = false;
   bool _obscurePassword = true;
@@ -192,7 +192,7 @@ class _LoginState extends State<Login> {
           elevation: 0,
           automaticallyImplyLeading: false,
           leading: IconButton(
-            icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 20),
+            icon: Icon(Icons.arrow_back_ios_new, color: MyTheme.primaryText(context), size: 20),
             onPressed: () {
               if (Navigator.of(context).canPop()) {
                 Navigator.of(context).pop();
@@ -227,7 +227,7 @@ class _LoginState extends State<Login> {
                       height: 140,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: Colors.white.withOpacity(0.08),
+                        color: MyTheme.isDark(context) ? Colors.white.withOpacity(0.08) : Colors.white,
                         border: Border.all(color: MyTheme.golden.withOpacity(0.4), width: 2),
                         boxShadow: [
                           BoxShadow(
@@ -253,7 +253,7 @@ class _LoginState extends State<Login> {
                         Text(
                           AppLocalizations.of(context)!.main_drawer_login,
                           style: TextStyle(
-                              color: Colors.white,
+                              color: MyTheme.primaryText(context),
                               fontSize: 26,
                               letterSpacing: 1.5,
                               fontWeight: FontWeight.w900),

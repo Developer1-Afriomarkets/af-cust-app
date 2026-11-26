@@ -3,6 +3,7 @@ import 'package:http/http.dart' as http;
 import 'package:afriomarkets_cust_app/app_config.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:afriomarkets_cust_app/helpers/shared_value_helper.dart';
+import 'package:afriomarkets_cust_app/services/medusa_cart_service.dart';
 
 /// Medusa region with its associated countries and currency.
 class MedusaRegion {
@@ -114,15 +115,30 @@ class RegionService {
     // Fetch regions
     final regions = await fetchRegions();
 
-    // Try to match device country to a Medusa region using network IP API
+    // Try to match device country to a Medusa region using HTTPS IP geolocation
+    // (HTTPS required by iOS ATS and Android network security policies).
     String deviceCountry = 'ng'; // default Nigeria
     try {
-      final ipRes = await http.get(Uri.parse('http://ip-api.com/json')).timeout(const Duration(seconds: 3));
+      final ipRes = await http
+          .get(Uri.parse('https://ipwho.is/'))
+          .timeout(const Duration(seconds: 4));
       if (ipRes.statusCode == 200) {
-         final ipData = jsonDecode(ipRes.body);
-         if (ipData['countryCode'] != null) {
-            deviceCountry = ipData['countryCode'].toString().toLowerCase();
-         }
+        final ipData = jsonDecode(ipRes.body) as Map<String, dynamic>;
+        final code = ipData['country_code']?.toString();
+        if (code != null && code.length == 2) {
+          deviceCountry = code.toLowerCase();
+        }
+      } else {
+        final fallbackRes = await http
+            .get(Uri.parse('https://ipapi.co/json/'))
+            .timeout(const Duration(seconds: 4));
+        if (fallbackRes.statusCode == 200) {
+          final ipData = jsonDecode(fallbackRes.body) as Map<String, dynamic>;
+          final code = ipData['country_code']?.toString();
+          if (code != null && code.length == 2) {
+            deviceCountry = code.toLowerCase();
+          }
+        }
       }
     } catch (_) {
       deviceCountry = 'ng';
@@ -154,18 +170,41 @@ class RegionService {
   //  Get / Set / Store region
   // ═══════════════════════════════════════════════════════════════════════
 
-  static Future<void> setRegion(MedusaRegion region, String countryCode) async {
+  static Future<void> setRegion(
+    MedusaRegion region,
+    String countryCode, {
+    bool syncCart = true,
+  }) async {
     _currentRegion = region;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_regionIdKey, region.id);
     await prefs.setString(_countryCodeKey, countryCode);
     await prefs.setString(_currencyCodeKey, region.currencyCode);
-    
+
     // Sync to global SharedValues
     current_region_id.$ = region.id;
     current_region_id.save();
     current_country_code.$ = countryCode;
     current_country_code.save();
+
+    // Sync active Medusa cart region so checkout currency & dynamic shipping switch immediately
+    if (syncCart &&
+        medusa_cart_id.$.isNotEmpty &&
+        !region.id.startsWith('default_')) {
+      await MedusaCartService.updateCartRegion(region.id);
+    }
+  }
+
+  /// Finds the Medusa region containing [iso2] country code, or null.
+  static Future<MedusaRegion?> findRegionForCountry(String iso2) async {
+    final code = iso2.toLowerCase();
+    final regions = await fetchRegions();
+    for (final r in regions) {
+      if (r.countries.any((c) => c.iso2 == code)) {
+        return r;
+      }
+    }
+    return null;
   }
 
   static Future<MedusaRegion?> getStoredRegion() async {
