@@ -466,7 +466,7 @@ class OrderRepository {
           trimmed.length > 200 ? trimmed.substring(0, 200) : trimmed;
       print('[OrderRepository] HTML Response detected (${response.statusCode}): $snippet');
       throw Exception(
-          'Medusa API returned HTML (${response.statusCode}) for '
+          'Afriomarkets API returned HTML (${response.statusCode}) for '
           '${response.request?.url}. Snippet: $snippet');
     }
   }

@@ -62,16 +62,16 @@ class MedusaService {
     if (trimmed.startsWith('<')) {
       final snippet =
           trimmed.length > 200 ? trimmed.substring(0, 200) : trimmed;
-      print('[MedusaService] HTML Response detected: $snippet');
+      print('[CommerceService] HTML Response detected: $snippet');
       throw Exception(
-          'Medusa API returned HTML (status ${response.statusCode}) '
+          'Afriomarkets API returned HTML (status ${response.statusCode}) '
           'for ${response.request?.url}. '
           'Snippet: $snippet');
     }
     if (response.statusCode >= 400) {
       final snippet =
           trimmed.length > 200 ? trimmed.substring(0, 200) : trimmed;
-      throw Exception('Medusa API error ${response.statusCode} for '
+      throw Exception('Afriomarkets API error ${response.statusCode} for '
           '${response.request?.url}: $snippet');
     }
   }

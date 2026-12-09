@@ -606,9 +606,9 @@ class MedusaAuthService {
     final body = response.body.trim();
     if (body.startsWith('<') || body.toLowerCase().contains('<!doctype')) {
       final snippet = body.length > 200 ? body.substring(0, 200) : body;
-      print('[MedusaAuth] HTML Response detected (${response.statusCode}): $snippet');
+      print('[AfrioAuth] HTML Response detected (${response.statusCode}): $snippet');
       throw Exception(
-          'Medusa Auth API returned HTML (${response.statusCode}) instead of JSON. '
+          'Afriomarkets Auth API returned HTML (${response.statusCode}) instead of JSON. '
           'Endpoint: ${response.request?.url}. '
           'Snippet: $snippet');
     }

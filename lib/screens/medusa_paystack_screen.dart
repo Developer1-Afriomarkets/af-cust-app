@@ -79,7 +79,7 @@ class _MedusaPaystackScreenState extends State<MedusaPaystackScreen> {
           },
           onWebResourceError: (WebResourceError error) {
             debugPrint(
-                '[MedusaPaystackScreen] WebView error: ${error.errorCode} ${error.description}');
+                '[PaystackScreen] WebView error: ${error.errorCode} ${error.description}');
           },
         ),
       )
@@ -105,7 +105,7 @@ class _MedusaPaystackScreenState extends State<MedusaPaystackScreen> {
   ///   or informs user that payment was cancelled.
   bool _inspectUrl(String url) {
     final lower = url.toLowerCase();
-    debugPrint('[MedusaPaystackScreen] Navigated to: $url');
+    debugPrint('[PaystackScreen] Navigated to: $url');
 
     final extractedRef = _extractRefFromUrl(url);
     if (extractedRef != null) {
