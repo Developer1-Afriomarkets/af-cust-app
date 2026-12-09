@@ -13,6 +13,9 @@ import 'package:afriomarkets_cust_app/helpers/path_helper.dart';
 import 'package:afriomarkets_cust_app/helpers/shimmer_helper.dart';
 import 'package:afriomarkets_cust_app/helpers/shared_value_helper.dart';
 import 'package:afriomarkets_cust_app/l10n/app_localizations.dart';
+import 'package:afriomarkets_cust_app/data_model/product_details_response.dart';
+import 'package:afriomarkets_cust_app/screens/video_description_screen.dart';
+import 'package:afriomarkets_cust_app/services/medusa_service.dart';
 
 class SellerDetails extends StatefulWidget {
   final dynamic id;
@@ -39,6 +42,7 @@ class _SellerDetailsState extends State<SellerDetails> with SingleTickerProvider
   bool _topProductInit = false;
   List<dynamic> _featuredProducts = [];
   bool _featuredProductInit = false;
+  List<ProductVideo> _storeVideos = [];
 
   @override
   void initState() {
@@ -58,9 +62,23 @@ class _SellerDetailsState extends State<SellerDetails> with SingleTickerProvider
 
   fetchAll() {
     fetchProductDetails();
+    fetchStoreVideos();
     fetchNewArrivalProducts();
     fetchTopProducts();
     fetchFeaturedProducts();
+  }
+
+  fetchStoreVideos() async {
+    final storeIdStr = widget.id?.toString() ?? '';
+    if (storeIdStr.isEmpty) return;
+    final vids = await MedusaService.getStoreMedia(
+      entityType: 'store_intro',
+      entityId: storeIdStr,
+      limit: 5,
+    );
+    if (mounted) {
+      setState(() => _storeVideos = vids);
+    }
   }
 
   fetchProductDetails() async {
@@ -269,6 +287,56 @@ class _SellerDetailsState extends State<SellerDetails> with SingleTickerProvider
                                 ),
                               ],
                             ),
+                            if (_storeVideos.isNotEmpty) ...[
+                              const SizedBox(height: 12),
+                              GestureDetector(
+                                onTap: () {
+                                  Navigator.of(context, rootNavigator: true).push(
+                                    MaterialPageRoute(
+                                      builder: (_) => VideoDescription(
+                                        videos: _storeVideos,
+                                        title: _shopDetails?.name ?? 'Stall Tour',
+                                      ),
+                                    ),
+                                  );
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 8,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black.withValues(alpha: 0.55),
+                                    borderRadius: BorderRadius.circular(20),
+                                    border: Border.all(
+                                      color: MyTheme.golden.withValues(alpha: 0.9),
+                                      width: 1.2,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.play_circle_fill_rounded,
+                                        color: MyTheme.golden,
+                                        size: 18,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        _storeVideos.length > 1
+                                            ? 'Watch Stall Tour Videos (${_storeVideos.length})'
+                                            : 'Watch Stall Tour Video',
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                       ),

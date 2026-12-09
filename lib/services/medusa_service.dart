@@ -329,6 +329,19 @@ class MedusaService {
       final handle = p['handle']?.toString() ?? '';
       final shareSlug = handle.isNotEmpty ? handle : medusaProductId;
 
+      final rawMeta = p['metadata'] is Map ? Map<String, dynamic>.from(p['metadata']) : <String, dynamic>{};
+      final rawVideos = rawMeta['videos'] is List ? rawMeta['videos'] as List : const [];
+      final parsedVideos = rawVideos
+          .whereType<Map>()
+          .map((v) => ProductVideo.fromJson(Map<String, dynamic>.from(v)))
+          .where((v) => (v.bestPlayableUrl ?? '').isNotEmpty)
+          .toList();
+      final primaryVideoUrl = parsedVideos.isNotEmpty
+          ? parsedVideos.first.bestPlayableUrl
+          : (rawMeta['video_url']?.toString().isNotEmpty == true
+              ? rawMeta['video_url'].toString()
+              : null);
+
       final detail = DetailedProduct(
         id: sid,
         name: p['title'] ?? '',
@@ -359,7 +372,8 @@ class MedusaService {
         description: (p['description'] as String?)?.isNotEmpty == true
             ? p['description'] as String
             : 'No description available.',
-        video_link: null,
+        video_link: primaryVideoUrl,
+        videos: parsedVideos,
         link: '$_storefrontBaseUrl/products/$shareSlug',
         brand: null,
       );
@@ -769,6 +783,31 @@ class MedusaService {
       );
     }
     return null;
+  }
+
+  /// Fetch public ready video assets for any entity (product, store_intro, market_story, platform_banner).
+  static Future<List<ProductVideo>> getStoreMedia({
+    required String entityType,
+    String? entityId,
+    int limit = 12,
+  }) async {
+    return safeApiCall(() async {
+      final params = <String, String>{
+        'entity_type': entityType,
+        'limit': '$limit',
+        if (entityId != null && entityId.isNotEmpty) 'entity_id': entityId,
+      };
+      final uri = Uri.parse('$_baseUrl/store/media').replace(queryParameters: params);
+      final response = await http.get(uri, headers: _headers);
+      if (response.statusCode != 200) return <ProductVideo>[];
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      final assets = body['assets'] as List? ?? const [];
+      return assets
+          .whereType<Map>()
+          .map((row) => ProductVideo.fromJson(Map<String, dynamic>.from(row)))
+          .where((v) => (v.bestPlayableUrl ?? '').isNotEmpty)
+          .toList();
+    }, <ProductVideo>[]);
   }
 
   static _ExtractedPrice _extractBestPriceInfo(Map<String, dynamic> product) {

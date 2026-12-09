@@ -65,6 +65,7 @@ class DetailedProduct {
       this.earn_point,
       this.description,
       this.video_link,
+      this.videos = const [],
       this.link,
       this.brand});
 
@@ -93,6 +94,7 @@ class DetailedProduct {
   int? earn_point;
   String? description;
   String? video_link;
+  List<ProductVideo> videos;
   String? link;
   Brand? brand;
 
@@ -134,6 +136,13 @@ class DetailedProduct {
             ? "No Description is available"
             : json['description'],
         video_link: json["video_link"],
+        videos: (json["videos"] == null)
+            ? []
+            : List<ProductVideo>.from(
+                (json["videos"] as List)
+                    .whereType<Map>()
+                    .map((x) => ProductVideo.fromJson(Map<String, dynamic>.from(x))),
+              ),
         link: json["link"],
         brand: (json["brand"] == null) ? null : Brand.fromJson(json["brand"]),
       );
@@ -165,6 +174,7 @@ class DetailedProduct {
         "earn_point": earn_point,
         "description": description,
         "video_link": video_link,
+        "videos": List<dynamic>.from(videos.map((x) => x.toJson())),
         "link": link,
         "brand": brand?.toJson(),
       };
@@ -235,5 +245,62 @@ class ChoiceOption {
         "name": name,
         "title": title,
         "options": List<dynamic>.from(options.map((x) => x)),
+      };
+}
+
+class ProductVideo {
+  ProductVideo({
+    this.id,
+    this.provider,
+    this.playbackUrl,
+    this.mp4Url,
+    this.hlsUrl,
+    this.thumbnailUrl,
+    this.title,
+    this.durationSeconds,
+    this.isFeatured = false,
+  });
+
+  String? id;
+  String? provider;
+  String? playbackUrl;
+  String? mp4Url;
+  String? hlsUrl;
+  String? thumbnailUrl;
+  String? title;
+  num? durationSeconds;
+  bool isFeatured;
+
+  String? get bestPlayableUrl {
+    if (hlsUrl != null && hlsUrl!.isNotEmpty) return hlsUrl;
+    if (mp4Url != null && mp4Url!.isNotEmpty) return mp4Url;
+    if (playbackUrl != null && playbackUrl!.isNotEmpty) return playbackUrl;
+    return null;
+  }
+
+  factory ProductVideo.fromJson(Map<String, dynamic> json) => ProductVideo(
+        id: json["id"]?.toString(),
+        provider: json["provider"]?.toString(),
+        playbackUrl: json["playback_url"]?.toString(),
+        mp4Url: json["mp4_url"]?.toString(),
+        hlsUrl: json["hls_url"]?.toString(),
+        thumbnailUrl: json["thumbnail_url"]?.toString(),
+        title: json["title"]?.toString(),
+        durationSeconds: json["duration_seconds"] is num
+            ? json["duration_seconds"] as num
+            : num.tryParse(json["duration_seconds"]?.toString() ?? ""),
+        isFeatured: json["is_featured"] == true,
+      );
+
+  Map<String, dynamic> toJson() => {
+        "id": id,
+        "provider": provider,
+        "playback_url": playbackUrl,
+        "mp4_url": mp4Url,
+        "hls_url": hlsUrl,
+        "thumbnail_url": thumbnailUrl,
+        "title": title,
+        "duration_seconds": durationSeconds,
+        "is_featured": isFeatured,
       };
 }

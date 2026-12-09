@@ -1174,14 +1174,20 @@ class _ProductDetailsState extends State<ProductDetails> {
             title: AppLocalizations.of(context)!.product_details_screen_video,
             icon: Icons.play_circle_outline_rounded,
             onTap: () {
-              if ((_productDetails?.video_link ?? "") == "") {
+              final videos = _productDetails?.videos ?? const [];
+              final hasVideo = videos.isNotEmpty || ((_productDetails?.video_link ?? "").isNotEmpty);
+              if (!hasVideo) {
                 ToastComponent.showDialog(
                     AppLocalizations.of(context)!.product_details_screen_video_not_available,
                     context, gravity: ToastComponent.center);
                 return;
               }
               Navigator.of(context, rootNavigator: true).push( MaterialPageRoute(builder: (context) {
-                return VideoDescription(url: _productDetails!.video_link!);
+                return VideoDescription(
+                  url: _productDetails?.video_link ?? "",
+                  videos: videos,
+                  title: _productDetails?.name,
+                );
               })).then((value) => onPopped(value));
             },
           ),
@@ -2159,6 +2165,66 @@ class _ProductDetailsState extends State<ProductDetails> {
               ),
             ),
           ),
+
+          // Watch Video Pill (when product has uploaded videos)
+          if ((_productDetails?.videos?.isNotEmpty ?? false) ||
+              ((_productDetails?.video_link ?? "").isNotEmpty))
+            Positioned(
+              bottom: 92,
+              left: 16,
+              child: GestureDetector(
+                onTap: () {
+                  Navigator.of(context, rootNavigator: true).push(
+                    MaterialPageRoute(
+                      builder: (context) => VideoDescription(
+                        url: _productDetails?.video_link ?? "",
+                        videos: _productDetails?.videos,
+                        title: _productDetails?.name,
+                      ),
+                    ),
+                  ).then((value) => onPopped(value));
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0D1B10).withValues(alpha: 0.85),
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(
+                      color: const Color(0xFFE48629).withValues(alpha: 0.85),
+                      width: 1.2,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.3),
+                        blurRadius: 8,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.play_circle_fill_rounded,
+                        color: Color(0xFFF8B55B),
+                        size: 20,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        (_productDetails?.videos?.length ?? 0) > 1
+                            ? 'Watch Videos (${_productDetails!.videos.length})'
+                            : 'Watch Video',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
 
           // Floating Thumbnails at the bottom
           Positioned(
