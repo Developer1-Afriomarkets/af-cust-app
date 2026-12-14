@@ -1,4 +1,9 @@
+import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:afriomarkets_cust_app/app_config.dart';
 import 'package:afriomarkets_cust_app/my_theme.dart';
 
 import 'package:timeline_tile/timeline_tile.dart';
@@ -9,10 +14,10 @@ import 'package:afriomarkets_cust_app/custom/toast_component.dart';
 import 'package:afriomarkets_cust_app/screens/main.dart';
 import 'package:afriomarkets_cust_app/repositories/refund_request_repository.dart';
 import 'package:afriomarkets_cust_app/screens/refund_request.dart';
-import 'dart:async';
 import 'package:afriomarkets_cust_app/screens/checkout.dart';
 import 'package:afriomarkets_cust_app/helpers/shared_value_helper.dart';
-import 'package:afriomarkets_cust_app/services/supabase_service.dart';
+import 'package:afriomarkets_cust_app/services/medusa_auth_service.dart';
+import 'package:afriomarkets_cust_app/services/medusa_http_client.dart';
 import 'package:afriomarkets_cust_app/l10n/app_localizations.dart';
 
 class OrderDetails extends StatefulWidget {
@@ -43,7 +48,8 @@ class _OrderDetailsState extends State<OrderDetails> {
   var _orderDetails = null;
   List<dynamic> _orderedItemList = [];
   bool _orderItemsInit = false;
-  Map<String, dynamic>? _liveDelivery;
+  List<Map<String, dynamic>> _trackedParcels = [];
+  bool _trackingLoading = false;
 
   @override
   void initState() {
@@ -79,34 +85,537 @@ class _OrderDetailsState extends State<OrderDetails> {
   }
 
   Future<void> _fetchLiveDeliveryTracking() async {
+    final medusaOrderId = OrderRepository.getMedusaOrderId(widget.id);
+    if (medusaOrderId == null || medusaOrderId.isEmpty) return;
+
+    if (mounted) {
+      setState(() {
+        _trackingLoading = true;
+      });
+    }
+
     try {
-      final medusaOrderId = OrderRepository.getMedusaOrderId(widget.id);
-      if (medusaOrderId == null || medusaOrderId.isEmpty) return;
-      final rows = await SupabaseService.client
-          .from('deliveries')
-          .select('*')
-          .order('created_at', ascending: false)
-          .limit(30);
-      for (final raw in rows) {
-        if (raw is! Map) continue;
-        final row = Map<String, dynamic>.from(raw);
-        final oids = row['order_ids']?.toString() ?? '';
-        if (oids.contains(medusaOrderId)) {
-          if (mounted) {
-            setState(() {
-              _liveDelivery = row;
-              final delStatus = (row['status'] ?? '').toString().toLowerCase();
-              if (delStatus == 'delivered' || delStatus == 'completed') {
-                setStepIndex('delivered');
-              } else if (delStatus == 'processing' || delStatus == 'in_transit' || delStatus == 'out_for_delivery') {
-                setStepIndex('on_delivery');
-              }
+      final addrEmail = (_orderDetails?.shipping_address?.email ?? '').toString().trim();
+      final buyerEmail = addrEmail.isNotEmpty ? addrEmail : user_email.$.trim();
+      final query = buyerEmail.isNotEmpty
+          ? '?email=${Uri.encodeQueryComponent(buyerEmail)}'
+          : '';
+      final uri = Uri.parse(
+        '${AppConfig.MEDUSA_BASE_URL}/store/orders/${Uri.encodeComponent(medusaOrderId)}/tracking$query',
+      );
+      final headers = await MedusaAuthService.getAuthBearerHeaders();
+      final response = await medusaClient.get(uri, headers: headers);
+
+      if (response.statusCode == 200) {
+        final decoded = json.decode(response.body);
+        final tracking = decoded is Map ? decoded['tracking'] : null;
+        final rawParcels = tracking is Map && tracking['parcels'] is List
+            ? (tracking['parcels'] as List)
+            : <dynamic>[];
+        final parcels = rawParcels
+            .whereType<Map>()
+            .map((p) => Map<String, dynamic>.from(p))
+            .toList();
+
+        if (mounted) {
+          setState(() {
+            _trackedParcels = parcels;
+            _trackingLoading = false;
+          });
+          if (parcels.isNotEmpty) {
+            final allDelivered = parcels.every((p) {
+              final m = (p['milestone'] ?? '').toString().toLowerCase();
+              return m == 'delivered' || m == 'completed';
             });
+            final anyInTransit = parcels.any((p) {
+              final m = (p['milestone'] ?? '').toString().toLowerCase();
+              return m == 'picked_up' ||
+                  m == 'at_station' ||
+                  m == 'at_hub' ||
+                  m == 'in_transit' ||
+                  m == 'out_for_delivery' ||
+                  m == 'delivered' ||
+                  m == 'completed';
+            });
+            final anyConfirmed = parcels.any((p) =>
+                p['delivery_id'] != null || p['pickup_status'] != null);
+
+            if (allDelivered) {
+              setStepIndex('delivered');
+            } else if (anyInTransit) {
+              setStepIndex('on_delivery');
+            } else if (anyConfirmed && _stepIndex < 1) {
+              setStepIndex('confirmed');
+            }
           }
-          break;
         }
+        return;
       }
     } catch (_) {}
+
+    if (mounted) {
+      setState(() {
+        _trackingLoading = false;
+      });
+    }
+  }
+
+  Future<void> _copyText(String value, String label) async {
+    await Clipboard.setData(ClipboardData(text: value));
+    if (!mounted) return;
+    ToastComponent.showDialog('$label copied', context);
+  }
+
+  Future<void> _openExternalUrl(String url) async {
+    try {
+      final uri = Uri.parse(url);
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      if (!mounted) return;
+      ToastComponent.showDialog('Could not open link', context);
+    }
+  }
+
+  String _formatMilestoneLabel(String raw) {
+    switch (raw.toLowerCase()) {
+      case 'created':
+        return 'PACKED & SCHEDULED';
+      case 'picked_up':
+        return 'PICKED UP';
+      case 'at_station':
+      case 'at_hub':
+        return 'AT SORTING HUB';
+      case 'in_transit':
+        return 'IN TRANSIT';
+      case 'out_for_delivery':
+        return 'OUT FOR DELIVERY';
+      case 'delivered':
+        return 'DELIVERED';
+      case 'completed':
+        return 'DELIVERED & VERIFIED';
+      default:
+        return raw.replaceAll('_', ' ').toUpperCase();
+    }
+  }
+
+  Widget _buildLiveTrackingSection(BuildContext context) {
+    if (_trackingLoading && _trackedParcels.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        child: ShimmerHelper().buildBasicShimmer(height: 110.0),
+      );
+    }
+    if (_trackedParcels.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8, left: 2),
+            child: Row(
+              children: [
+                Icon(Icons.local_shipping_rounded,
+                    color: MyTheme.market_green, size: 18),
+                const SizedBox(width: 8),
+                Text(
+                  _trackedParcels.length > 1
+                      ? 'Live Shipment Tracking (${_trackedParcels.length} Parcels)'
+                      : 'Live Shipment Tracking',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14,
+                    color: MyTheme.primaryText(context),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          ..._trackedParcels.map((parcel) => _buildParcelTrackingCard(context, parcel)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildParcelTrackingCard(
+      BuildContext context, Map<String, dynamic> parcel) {
+    final storeName = (parcel['store_name'] ?? 'Afriomarkets Merchant').toString();
+    final carrierName = (parcel['carrier_name'] ?? 'Afriomarkets Express').toString();
+    final milestone = (parcel['milestone'] ?? 'created').toString();
+    final milestoneLabel = _formatMilestoneLabel(milestone);
+    final trackingNumber = (parcel['tracking_number'] ?? '').toString().trim();
+    final trackingUrl = (parcel['tracking_url'] ?? '').toString().trim().isNotEmpty
+        ? parcel['tracking_url'].toString().trim()
+        : (trackingNumber.isNotEmpty
+            ? 'https://www.afriomarkets.com/track/${Uri.encodeComponent(trackingNumber)}'
+            : '');
+    final originState = (parcel['origin_state'] ?? '').toString().trim();
+    final destState = (parcel['dest_state'] ?? '').toString().trim();
+    final driverName = (parcel['driver_name'] ?? '').toString().trim();
+    final driverPhone = (parcel['driver_phone'] ?? '').toString().trim();
+    final vehicleType = (parcel['vehicle_type'] ?? '').toString().trim();
+    final vehiclePlate = (parcel['vehicle_plate'] ?? '').toString().trim();
+    final handoverOtp = (parcel['handover_otp'] ?? '').toString().trim();
+    final handoverVerified = parcel['handover_verified'] == true ||
+        milestone.toLowerCase() == 'delivered' ||
+        milestone.toLowerCase() == 'completed';
+    final podRecipient = (parcel['pod_recipient_name'] ?? '').toString().trim();
+    final pickupStation = (parcel['pickup_station'] ?? '').toString().trim();
+    final rawMilestones = parcel['milestones'] is List
+        ? (parcel['milestones'] as List).whereType<Map>().toList()
+        : <Map>[];
+    final hasWaybill = parcel['delivery_id'] != null || trackingNumber.isNotEmpty;
+
+    final badgeColor = handoverVerified
+        ? MyTheme.market_green
+        : (milestone == 'out_for_delivery'
+            ? MyTheme.soft_accent_color
+            : MyTheme.accent_color);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: MyTheme.surface(context),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: badgeColor.withOpacity(0.32), width: 1.2),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.03),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Top row: Store + Status Pill
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      storeName,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14,
+                        color: MyTheme.primaryText(context),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      carrierName +
+                          (originState.isNotEmpty || destState.isNotEmpty
+                              ? ' • ${originState.isNotEmpty ? originState : 'Origin'} → ${destState.isNotEmpty ? destState : 'Destination'}'
+                              : ''),
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: MyTheme.secondaryText(context),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                  color: badgeColor.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  hasWaybill ? milestoneLabel : 'PREPARING',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    color: badgeColor,
+                  ),
+                ),
+              ),
+            ],
+          ),
+
+          // 7-Stage Progress Bar
+          if (rawMilestones.isNotEmpty && hasWaybill) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: List.generate(rawMilestones.length, (idx) {
+                final done = rawMilestones[idx]['completed'] == true;
+                return Expanded(
+                  child: Container(
+                    height: 5,
+                    margin: EdgeInsets.only(
+                        right: idx < rawMilestones.length - 1 ? 4 : 0),
+                    decoration: BoxDecoration(
+                      color: done
+                          ? MyTheme.market_green
+                          : MyTheme.medium_grey_50.withOpacity(0.35),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                );
+              }),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              () {
+                final current = rawMilestones.cast<Map?>().firstWhere(
+                      (m) => m?['current'] == true,
+                      orElse: () => rawMilestones.last,
+                    );
+                return (current?['label'] ?? milestoneLabel).toString();
+              }(),
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: MyTheme.primaryText(context),
+              ),
+            ),
+          ] else if (!hasWaybill) ...[
+            const SizedBox(height: 8),
+            Text(
+              pickupStation.isNotEmpty
+                  ? 'Scheduled for courier pickup via $pickupStation. Tracking code will appear as soon as dispatched.'
+                  : 'Merchant is preparing your parcel. Live tracking code and handover OTP will appear once dispatched.',
+              style: TextStyle(
+                fontSize: 11.5,
+                color: MyTheme.secondaryText(context),
+              ),
+            ),
+          ],
+
+          // Tracking Number + Copy + Track Live URL
+          if (trackingNumber.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: MyTheme.lightBg,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: MyTheme.lightBorder),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'TRACKING NUMBER',
+                          style: TextStyle(
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.8,
+                            color: MyTheme.font_grey,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          trackingNumber,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            fontFamily: 'monospace',
+                            color: Colors.black87,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Copy tracking code',
+                    icon: const Icon(Icons.copy_rounded, size: 18),
+                    color: MyTheme.accent_color,
+                    onPressed: () => _copyText(trackingNumber, 'Tracking code'),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  if (trackingUrl.isNotEmpty)
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: MyTheme.accent_color,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 6),
+                        minimumSize: const Size(0, 32),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      icon: const Icon(Icons.open_in_new_rounded, size: 14),
+                      label: const Text(
+                        'Track Live',
+                        style: TextStyle(
+                            fontSize: 11.5, fontWeight: FontWeight.w700),
+                      ),
+                      onPressed: () => _openExternalUrl(trackingUrl),
+                    ),
+                ],
+              ),
+            ),
+          ],
+
+          // Prominent 6-Digit Buyer Handover OTP Card (before delivery)
+          if (handoverOtp.isNotEmpty && !handoverVerified) ...[
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFF8EE),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                    color: MyTheme.soft_accent_color.withOpacity(0.55)),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(Icons.verified_user_rounded,
+                                size: 14, color: MyTheme.soft_accent_color),
+                            const SizedBox(width: 5),
+                            Text(
+                              '6-DIGIT HANDOVER OTP',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.8,
+                                color: MyTheme.accent_brown,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          handoverOtp,
+                          style: const TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 4.5,
+                            fontFamily: 'monospace',
+                            color: Color(0xFF152418),
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          'Share this code with your courier ONLY after inspecting & receiving your parcel.',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            color: MyTheme.font_grey,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: MyTheme.accent_color,
+                      side: BorderSide(color: MyTheme.accent_color),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 8),
+                      minimumSize: const Size(0, 34),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    onPressed: () => _copyText(handoverOtp, 'Handover OTP'),
+                    child: const Text(
+                      'Copy',
+                      style: TextStyle(
+                          fontSize: 12, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+
+          // Verified Proof-of-Delivery Badge
+          if (handoverVerified) ...[
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: MyTheme.market_green.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.check_circle_rounded,
+                      color: MyTheme.market_green, size: 16),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      podRecipient.isNotEmpty
+                          ? 'Proof of Delivery verified • Received by $podRecipient'
+                          : 'Proof of Delivery verified & completed',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: MyTheme.market_green,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+
+          // Courier Info & Tap-to-Call
+          if (driverName.isNotEmpty || driverPhone.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Icon(Icons.person_pin_circle_rounded,
+                    size: 16, color: MyTheme.secondaryText(context)),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Courier: ${driverName.isNotEmpty ? driverName : 'Assigned Rider'}'
+                    '${vehicleType.isNotEmpty ? ' • $vehicleType' : ''}'
+                    '${vehiclePlate.isNotEmpty ? ' ($vehiclePlate)' : ''}',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: MyTheme.secondaryText(context),
+                    ),
+                  ),
+                ),
+                if (driverPhone.isNotEmpty)
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      foregroundColor: MyTheme.market_green,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 4),
+                      minimumSize: const Size(0, 30),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    icon: const Icon(Icons.call_rounded, size: 15),
+                    label: const Text(
+                      'Call',
+                      style: TextStyle(
+                          fontSize: 12, fontWeight: FontWeight.w700),
+                    ),
+                    onPressed: () => _openExternalUrl('tel:$driverPhone'),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
   }
 
   setStepIndex(key) {
@@ -131,6 +640,8 @@ class _OrderDetailsState extends State<OrderDetails> {
     _orderDetails = null;
     _orderedItemList.clear();
     _orderItemsInit = false;
+    _trackedParcels = [];
+    _trackingLoading = false;
     setState(() {});
   }
 
@@ -444,71 +955,7 @@ class _OrderDetailsState extends State<OrderDetails> {
                           ? buildOrderDetailsTopCard()
                           : ShimmerHelper().buildBasicShimmer(height: 150.0),
                     ),
-                    if (_liveDelivery != null)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                        child: Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: MyTheme.surface(context),
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                                color: MyTheme.market_green.withOpacity(0.35)),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Icon(Icons.local_shipping_rounded,
-                                      color: MyTheme.market_green, size: 18),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    'Live Logistics Tracking',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      color: MyTheme.primaryText(context),
-                                    ),
-                                  ),
-                                  const Spacer(),
-                                  Text(
-                                    (_liveDelivery!['status'] ?? 'IN TRANSIT')
-                                        .toString()
-                                        .toUpperCase(),
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w800,
-                                      color: MyTheme.market_green,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              if ((_liveDelivery!['tracking_number'] ?? '')
-                                  .toString()
-                                  .isNotEmpty) ...[
-                                const SizedBox(height: 6),
-                                Text(
-                                  'Tracking #: ${_liveDelivery!['tracking_number']}',
-                                  style: TextStyle(
-                                      fontSize: 12,
-                                      color: MyTheme.secondaryText(context)),
-                                ),
-                              ],
-                              if ((_liveDelivery!['driver_name'] ?? '')
-                                  .toString()
-                                  .isNotEmpty) ...[
-                                const SizedBox(height: 4),
-                                Text(
-                                  'Courier: ${_liveDelivery!['driver_name']}${(_liveDelivery!['driver_phone'] ?? '').toString().isNotEmpty ? ' • ${_liveDelivery!['driver_phone']}' : ''}',
-                                  style: TextStyle(
-                                      fontSize: 12,
-                                      color: MyTheme.secondaryText(context)),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ),
+                    _buildLiveTrackingSection(context),
                   ])),
                   SliverList(
                       delegate: SliverChildListDelegate([
